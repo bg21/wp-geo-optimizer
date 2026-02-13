@@ -49,6 +49,16 @@ class GEO_Optimizer {
             'sanitize_callback' => array( $this, 'sanitize_bots_control' ),
             'default'           => array(),
         ) );
+        // Opção para sameAs da Organization (uma URL por linha)
+        register_setting( 'geo_optimizer_settings', 'geo_org_same_as', array(
+            'sanitize_callback' => 'sanitize_textarea_field',
+            'default'           => '',
+        ) );
+        // Opção para customizar o urlTemplate do SearchAction
+        register_setting( 'geo_optimizer_settings', 'geo_search_url_template', array(
+            'sanitize_callback' => 'sanitize_text_field',
+            'default'           => '/?s={search_term_string}',
+        ) );
     }
 
     /**
@@ -80,6 +90,8 @@ class GEO_Optimizer {
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-schema.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-metaboxes.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-blocks.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-shortcodes.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-tinymce.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-expert-profile.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-llms-txt.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-bot-analytics.php';
@@ -93,6 +105,8 @@ class GEO_Optimizer {
         new GEO_Schema();
         new GEO_Metaboxes();
         new GEO_Blocks();
+        new GEO_Shortcodes();
+        new GEO_Tinymce();
         new GEO_Expert_Profile();
         new GEO_LLMS_Txt();
         new GEO_Bot_Analytics();
@@ -239,6 +253,16 @@ class GEO_Optimizer {
                             </tr>
                         </tbody>
                     </table>
+                    <p style="margin-top:20px;">
+                        <label for="geo_org_same_as"><strong><?php esc_html_e( 'Organization sameAs (uma URL por linha):', 'geo-optimizer' ); ?></strong></label><br>
+                        <span class="description"><?php esc_html_e( 'Cole URLs de perfis oficiais (LinkedIn, Wikipedia, Twitter) — uma por linha. Usado para aumentar EEAT.', 'geo-optimizer' ); ?></span>
+                        <textarea id="geo_org_same_as" name="geo_org_same_as" rows="3" style="width:100%; margin-top:10px;"><?php echo esc_textarea( get_option( 'geo_org_same_as', '' ) ); ?></textarea>
+                    </p>
+                    <p style="margin-top:10px;">
+                        <label for="geo_search_url_template"><strong><?php esc_html_e( 'Search URL Template:', 'geo-optimizer' ); ?></strong></label><br>
+                        <span class="description"><?php esc_html_e( 'Template usado no SearchAction (use {search_term_string} como placeholder). Exemplos: /?s={search_term_string} ou /search/{search_term_string}/', 'geo-optimizer' ); ?></span>
+                        <input type="text" id="geo_search_url_template" name="geo_search_url_template" value="<?php echo esc_attr( get_option( 'geo_search_url_template', '/?s={search_term_string}' ) ); ?>" style="width:100%; margin-top:8px;">
+                    </p>
                 </div>
 
                 <div id="tab-analytics" class="tab-content" style="display:none; margin-top:20px;">

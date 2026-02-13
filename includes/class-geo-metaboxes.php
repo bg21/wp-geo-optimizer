@@ -45,6 +45,18 @@ class GEO_Metaboxes {
         $primary_entity_url = get_post_meta( $post->ID, '_geo_primary_entity_url', true );
         $key_claims = get_post_meta( $post->ID, '_geo_key_claims', true );
         $content_type = get_post_meta( $post->ID, '_geo_content_type', true );
+        $org_same_as_override = get_post_meta( $post->ID, '_geo_org_same_as_override', true );
+
+        // Se for a página inicial (Front Page) e não houver tipo definido, use WebPage
+        $is_front = ( (int) get_option( 'page_on_front' ) === (int) $post->ID );
+        if ( $is_front && empty( $content_type ) ) {
+            $content_type = 'WebPage';
+        }
+
+        // Se for a página inicial e não houver Entidade Principal preenchida, preencha com o nome do site
+        if ( $is_front && empty( $primary_entity ) ) {
+            $primary_entity = get_bloginfo( 'name' );
+        }
 
         ?>
         <div class="geo-metabox-content">
@@ -67,6 +79,7 @@ class GEO_Metaboxes {
                 <span class="description"><?php esc_html_e( 'Como a IA deve classificar este conteúdo?', 'geo-optimizer' ); ?></span>
                 <select id="geo_content_type" name="geo_content_type" style="width:100%; margin-top:10px;">
                     <option value="Article" <?php selected( $content_type, 'Article' ); ?>><?php esc_html_e( 'Artigo / Post de Blog', 'geo-optimizer' ); ?></option>
+                    <option value="WebPage" <?php selected( $content_type, 'WebPage' ); ?>><?php esc_html_e( 'Página Web (WebPage)', 'geo-optimizer' ); ?></option>
                     <option value="Product" <?php selected( $content_type, 'Product' ); ?>><?php esc_html_e( 'Produto / Serviço', 'geo-optimizer' ); ?></option>
                     <option value="SoftwareApplication" <?php selected( $content_type, 'SoftwareApplication' ); ?>><?php esc_html_e( 'Software / App / Ferramenta', 'geo-optimizer' ); ?></option>
                     <option value="HowTo" <?php selected( $content_type, 'HowTo' ); ?>><?php esc_html_e( 'Tutorial / Como Fazer (HowTo)', 'geo-optimizer' ); ?></option>
@@ -129,6 +142,12 @@ class GEO_Metaboxes {
                 <label for="geo_primary_entity"><strong><?php esc_html_e( 'Entidade Principal (Assunto):', 'geo-optimizer' ); ?></strong></label><br>
                 <span class="description"><?php esc_html_e( 'Sobre o que exatamente é este conteúdo? (Ex: iPhone 15 Pro, Estratégia de SEO 2024)', 'geo-optimizer' ); ?></span>
                 <input type="text" id="geo_primary_entity" name="geo_primary_entity" value="<?php echo esc_attr( $primary_entity ); ?>" style="width:100%; margin-top:10px;">
+            </p>
+
+            <p>
+                <label for="geo_org_same_as_override"><strong><?php esc_html_e( 'Organization sameAs (override por página, uma URL por linha):', 'geo-optimizer' ); ?></strong></label><br>
+                <span class="description"><?php esc_html_e( 'Opcional: URLs oficiais para a organização (LinkedIn, Wikipedia). Substitui a configuração global para esta página.', 'geo-optimizer' ); ?></span>
+                <textarea id="geo_org_same_as_override" name="geo_org_same_as_override" rows="2" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $org_same_as_override ); ?></textarea>
             </p>
 
             <p>
@@ -211,6 +230,18 @@ class GEO_Metaboxes {
             return;
         }
 
+        // Se for a Front Page e nenhum tipo foi enviado, assegura WebPage
+        $page_on_front = (int) get_option( 'page_on_front' );
+        if ( $page_on_front === (int) $post_id ) {
+            if ( ! isset( $_POST['geo_content_type'] ) ) {
+                update_post_meta( $post_id, '_geo_content_type', 'WebPage' );
+            }
+            // Se não foi enviada entidade principal, grava o nome do site como fallback
+            if ( ! isset( $_POST['geo_primary_entity'] ) || empty( trim( $_POST['geo_primary_entity'] ) ) ) {
+                update_post_meta( $post_id, '_geo_primary_entity', sanitize_text_field( get_bloginfo( 'name' ) ) );
+            }
+        }
+
         // Salvar Fact-Sheet
         if ( isset( $_POST['geo_fact_sheet'] ) ) {
             update_post_meta( $post_id, '_geo_fact_sheet', sanitize_textarea_field( wp_unslash( $_POST['geo_fact_sheet'] ) ) );
@@ -254,6 +285,12 @@ class GEO_Metaboxes {
         // Salvar Entidade Principal
         if ( isset( $_POST['geo_primary_entity'] ) ) {
             update_post_meta( $post_id, '_geo_primary_entity', sanitize_text_field( wp_unslash( $_POST['geo_primary_entity'] ) ) );
+        }
+
+        // Salvar override de sameAs da Organization (opcional)
+        if ( isset( $_POST['geo_org_same_as_override'] ) ) {
+            $raw = sanitize_textarea_field( wp_unslash( $_POST['geo_org_same_as_override'] ) );
+            update_post_meta( $post_id, '_geo_org_same_as_override', $raw );
         }
 
         // Salvar URL da Entidade Principal

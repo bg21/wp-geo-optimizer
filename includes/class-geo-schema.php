@@ -17,7 +17,8 @@ class GEO_Schema {
      * Gera e imprime o JSON-LD no head
      */
     public function output_schema() {
-        if ( ! is_singular() ) {
+        // Mostrar schema em singular (posts/páginas) e também na página inicial (front page/home)
+        if ( ! ( is_singular() || is_front_page() || is_home() ) ) {
             return;
         }
 
@@ -34,7 +35,18 @@ class GEO_Schema {
      * Constrói o array de dados para o Schema
      */
     private function generate_schema_data() {
-        global $post;
+        // Garantir que temos um objeto $post válido mesmo na front page
+        $queried = get_queried_object();
+        if ( $queried instanceof WP_Post ) {
+            $post = $queried;
+        } else {
+            $front_id = (int) get_option( 'page_on_front' );
+            $post = $front_id ? get_post( $front_id ) : null;
+        }
+
+        if ( ! $post || ! ( $post instanceof WP_Post ) ) {
+            return array();
+        }
 
         $data = array(
             '@context' => 'https://schema.org',
@@ -56,7 +68,53 @@ class GEO_Schema {
                 'url'   => get_site_icon_url()
             )
         );
+        // Preencher sameAs a partir de opção (uma URL por linha) se definida
+        // Preferência: override por post (meta) -> opcao global
+        $org_same_as_raw = get_post_meta( $post->ID, '_geo_org_same_as_override', true );
+        if ( empty( $org_same_as_raw ) ) {
+            $org_same_as_raw = get_option( 'geo_org_same_as', '' );
+        }
+        if ( ! empty( $org_same_as_raw ) ) {
+            $org_links = array_filter( array_map( 'trim', explode( "\n", str_replace( "\r", "", $org_same_as_raw ) ) ) );
+            $org_links = array_values( array_filter( $org_links, function( $u ){ return filter_var( $u, FILTER_VALIDATE_URL ); } ) );
+            if ( ! empty( $org_links ) ) {
+                $organization['sameAs'] = $org_links;
+            }
+        }
+
         $data['@graph'][] = $organization;
+
+        // Adicionar objeto WebSite para relacionar a Organization ao site
+        $website = array(
+            '@type' => 'WebSite',
+            '@id'   => $site_url . '/#website',
+            'url'   => $site_url,
+            'name'  => $site_name,
+            'publisher' => array( '@id' => $site_url . '/#organization' ),
+        );
+
+        // SearchAction: usar opção configurável geo_search_url_template (fallback para /?s={search_term_string})
+        $search_template = get_option( 'geo_search_url_template', '/?s={search_term_string}' );
+        if ( strpos( $search_template, '{search_term_string}' ) === false ) {
+            $search_template = '/?s={search_term_string}';
+        }
+        $full_template = $search_template;
+        if ( substr( $search_template, 0, 1 ) === '/' ) {
+            $full_template = rtrim( $site_url, '/' ) . $search_template;
+        } elseif ( stripos( $search_template, 'http' ) !== 0 ) {
+            $full_template = rtrim( $site_url, '/' ) . '/' . ltrim( $search_template, '/' );
+        }
+
+        $website['potentialAction'] = array(
+            '@type' => 'SearchAction',
+            'target' => array(
+                '@type' => 'EntryPoint',
+                'urlTemplate' => $full_template
+            ),
+            'query-input' => 'required name=search_term_string'
+        );
+
+        $data['@graph'][] = $website;
 
         // 2. Autor com EEAT expandido
         $author_id = get_the_author_meta( 'ID' );
@@ -266,6 +324,63 @@ class GEO_Schema {
             }
         }
 
+        // Fallback: detectar shortcodes [geo_sources] / [geo_source] para citações
+        if ( empty( $article['citation'] ) ) {
+            $pattern = get_shortcode_regex( array( 'geo_sources', 'geo_source' ) );
+            if ( preg_match_all( '/' . $pattern . '/s', $post->post_content, $matches, PREG_SET_ORDER ) ) {
+                foreach ( $matches as $m ) {
+                    // $m[2] = shortcode name, $m[3] = attributes, $m[5] = content
+                    $name = $m[2];
+                    $attrs = shortcode_parse_atts( $m[3] );
+                    if ( 'geo_source' === $name ) {
+                        $sname = isset( $attrs['name'] ) ? $attrs['name'] : '';
+                        $surl  = isset( $attrs['url'] ) ? $attrs['url'] : '';
+                        if ( $sname ) {
+                            if ( ! isset( $article['citation'] ) ) $article['citation'] = array();
+                            $article['citation'][] = array(
+                                '@type' => 'CreativeWork',
+                                'url'   => esc_url( $surl ),
+                                'name'  => sanitize_text_field( $sname )
+                            );
+                        }
+                    } elseif ( 'geo_sources' === $name && ! empty( $m[5] ) ) {
+                        // parse nested geo_source shortcodes inside content
+                        $inner = $m[5];
+                        $inner_pattern = get_shortcode_regex( array( 'geo_source' ) );
+                        if ( preg_match_all( '/' . $inner_pattern . '/s', $inner, $inner_matches, PREG_SET_ORDER ) ) {
+                            foreach ( $inner_matches as $im ) {
+                                $iattrs = shortcode_parse_atts( $im[3] );
+                                $sname = isset( $iattrs['name'] ) ? $iattrs['name'] : '';
+                                $surl  = isset( $iattrs['url'] ) ? $iattrs['url'] : '';
+                                if ( $sname ) {
+                                    if ( ! isset( $article['citation'] ) ) $article['citation'] = array();
+                                    $article['citation'][] = array(
+                                        '@type' => 'CreativeWork',
+                                        'url'   => esc_url( $surl ),
+                                        'name'  => sanitize_text_field( $sname )
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Ajustes para homepage/front page: tratar como WebPage e apontar mainEntity para a Organization/WebSite
+        $is_front = ( (int) get_option( 'page_on_front' ) === (int) $post->ID ) || is_front_page();
+        if ( $is_front ) {
+            $article['@type'] = 'WebPage';
+            if ( isset( $article['datePublished'] ) ) {
+                unset( $article['datePublished'] );
+            }
+            if ( isset( $article['dateModified'] ) ) {
+                unset( $article['dateModified'] );
+            }
+            // Fazer mainEntity apontar para o WebSite (indica que a página representa o site/marca)
+            $article['mainEntityOfPage'] = array( '@id' => $site_url . '/#website' );
+        }
+
         $data['@graph'][] = $article;
 
         // 4. Breadcrumbs
@@ -339,10 +454,70 @@ class GEO_Schema {
             }
 
             if ( ! empty( $faq_items ) ) {
-                $data['@graph'][] = array(
-                    '@type' => 'FAQPage',
-                    'mainEntity' => $faq_items
-                );
+                // Deduplicar FAQs por pergunta (normalizada)
+                $unique = array();
+                foreach ( $faq_items as $q ) {
+                    $key = trim( strtolower( wp_strip_all_tags( $q['name'] ) ) );
+                    if ( $key === '' ) continue;
+                    if ( ! isset( $unique[ $key ] ) ) {
+                        $unique[ $key ] = $q;
+                    }
+                }
+                $faq_items = array_values( $unique );
+
+                if ( ! empty( $faq_items ) ) {
+                    $data['@graph'][] = array(
+                        '@type' => 'FAQPage',
+                        'mainEntity' => $faq_items
+                    );
+                }
+            }
+        }
+
+        // Fallback: detectar shortcodes [geo_ai_faq] para incluir no schema FAQPage
+        if ( ! isset( $faq_items ) || empty( $faq_items ) ) {
+            $pattern = get_shortcode_regex( array( 'geo_ai_faq' ) );
+            $found_faqs = array();
+            if ( preg_match_all( '/' . $pattern . '/s', $post->post_content, $matches, PREG_SET_ORDER ) ) {
+                foreach ( $matches as $m ) {
+                    // $m[2] = shortcode name, $m[3] = attributes string, $m[5] = content
+                    $attrs = shortcode_parse_atts( $m[3] );
+                    $question = isset( $attrs['question'] ) ? $attrs['question'] : '';
+                    $answer = isset( $attrs['answer'] ) ? $attrs['answer'] : '';
+                    if ( empty( $answer ) && ! empty( $m[5] ) ) {
+                        $answer = $m[5];
+                    }
+                    if ( ! empty( $question ) && ! empty( $answer ) ) {
+                        $found_faqs[] = array(
+                            '@type' => 'Question',
+                            'name'  => wp_strip_all_tags( $question ),
+                            'acceptedAnswer' => array(
+                                '@type' => 'Answer',
+                                'text'  => wp_strip_all_tags( $answer )
+                            )
+                        );
+                    }
+                }
+            }
+
+            if ( ! empty( $found_faqs ) ) {
+                // dedupe found_faqs
+                $unique2 = array();
+                foreach ( $found_faqs as $q ) {
+                    $key = trim( strtolower( wp_strip_all_tags( $q['name'] ) ) );
+                    if ( $key === '' ) continue;
+                    if ( ! isset( $unique2[ $key ] ) ) {
+                        $unique2[ $key ] = $q;
+                    }
+                }
+                $found_faqs = array_values( $unique2 );
+
+                if ( ! empty( $found_faqs ) ) {
+                    $data['@graph'][] = array(
+                        '@type' => 'FAQPage',
+                        'mainEntity' => $found_faqs
+                    );
+                }
             }
         }
 

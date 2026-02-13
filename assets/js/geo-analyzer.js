@@ -216,8 +216,44 @@
             llmViewOutput += "\n=== CONTENT TEXT EXTRACTED ===\n";
             llmViewOutput += cleanText;
 
-            $('#geo-llm-content').text(llmViewOutput);
+            // Inserir metadata/texto extraído
+            $('#geo-llm-content').text(llmViewOutput + "\n\n=== SEARCH SNIPPETS (preview) ===\n\nLoading search snippets...");
             $('#geo-llm-modal').fadeIn();
+
+            // Buscar snippets usando o REST API para o termo relevante (Entity ou título)
+            let searchTerm = $('#geo_primary_entity').val() || $('#title').val() || $('#geo_key_claims').val().split('\\n')[0] || '';
+            if ( searchTerm && searchTerm.trim().length > 0 ) {
+                const apiUrl = window.location.origin + '/wp-json/wp/v2/posts?search=' + encodeURIComponent(searchTerm) + '&per_page=5&_fields=title,link,excerpt';
+                fetch(apiUrl, { credentials: 'same-origin' })
+                    .then(resp => resp.json())
+                    .then(results => {
+                        let snippets = "\\n";
+                        if ( Array.isArray(results) && results.length > 0 ) {
+                            results.forEach(r => {
+                                const title = (r.title && r.title.rendered) ? r.title.rendered.replace(/<[^>]*>/g,'') : '';
+                                const url = r.link || '';
+                                const excerpt = (r.excerpt && r.excerpt.rendered) ? r.excerpt.rendered.replace(/<[^>]*>/g,'').trim() : '';
+                                snippets += `Title: ${title}\\nURL: ${url}\\nSnippet: ${excerpt}\\n\\n`;
+                            });
+                        } else {
+                            snippets += "No results found for: " + searchTerm + "\\n";
+                        }
+                        // Atualiza o conteúdo do modal substituindo o marcador de loading
+                        const current = $('#geo-llm-content').text();
+                        const updated = current.replace(/Loading search snippets\\.\\.\\./, snippets);
+                        $('#geo-llm-content').text(updated);
+                    })
+                    .catch(err => {
+                        const current = $('#geo-llm-content').text();
+                        const updated = current.replace(/Loading search snippets\\.\\.\\./, "\\nError fetching snippets.");
+                        $('#geo-llm-content').text(updated);
+                    });
+            } else {
+                // remover loading se não houver termo
+                const current = $('#geo-llm-content').text();
+                const updated = current.replace(/Loading search snippets\\.\\.\\./, "\\nNo search term provided.");
+                $('#geo-llm-content').text(updated);
+            }
         });
 
         $(document).on('click', '#close-geo-modal, #geo-llm-modal', function(e) {
