@@ -608,6 +608,13 @@ class GEO_Schema {
                             $items[] = array( '@type' => 'ListItem', 'position' => $pos++, 'name' => $p->post_title, 'item' => get_permalink( $p ) );
                         }
                     }
+                } elseif ( 'page' !== $post->post_type ) {
+                    // Tipos próprios com arquivo (ex.: Cases): Home → Arquivo → item.
+                    $type_object  = get_post_type_object( $post->post_type );
+                    $archive_link = $type_object && $type_object->has_archive ? get_post_type_archive_link( $post->post_type ) : '';
+                    if ( $archive_link ) {
+                        $items[] = array( '@type' => 'ListItem', 'position' => $pos++, 'name' => $type_object->labels->name, 'item' => $archive_link );
+                    }
                 }
                 $items[] = array( '@type' => 'ListItem', 'position' => $pos++, 'name' => get_the_title(), 'item' => get_permalink() );
             }

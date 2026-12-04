@@ -20,6 +20,18 @@ class GEO_Metaboxes {
     }
 
     /**
+     * Tipos de conteúdo que recebem a caixa GEO. Por padrão: posts e páginas.
+     * Filtrável (geo_optimizer_metabox_post_types) para incluir tipos próprios, como Cases.
+     *
+     * @return string[]
+     */
+    public function post_types() {
+        $types = apply_filters( 'geo_optimizer_metabox_post_types', array( 'post', 'page' ) );
+
+        return array_values( array_unique( array_filter( (array) $types, 'post_type_exists' ) ) );
+    }
+
+    /**
      * Registra a Meta Box de GEO
      */
     public function register_meta_boxes() {
@@ -27,7 +39,7 @@ class GEO_Metaboxes {
             'geo_optimizer_box',
             esc_html__( 'GEO Optimizer - Dados para IA', 'geo-optimizer' ),
             array( $this, 'render_meta_box' ),
-            array( 'post', 'page' ),
+            $this->post_types(),
             'normal',
             'high'
         );
