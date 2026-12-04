@@ -6,14 +6,15 @@ Feito para: Agência FOME | https://agenciafome.com/
 ================================================================================
 
 Este documento descreve todas as funcionalidades, configurações, campos de
-usuário, shortcodes e dados preenchidos em posts/páginas do plugin GEO Optimizer.
+usuário, shortcodes e dados preenchidos em posts/páginas do plugin GEO Optimizer
+(versão 2.2.0).
 
 --------------------------------------------------------------------------------
 1. ONDE CONFIGURAR
 --------------------------------------------------------------------------------
 • Menu WordPress: GEO Optimizer (menu lateral do admin).
 • Abas: Status (funcionalidades ativas), IA Analytics (se habilitado),
-  Controle de Robôs, Site & Schema, Documentação.
+  Controle de Robôs, IndexNow, Site & Schema, Documentação.
 
 --------------------------------------------------------------------------------
 2. CONFIGURAÇÕES GLOBAIS (GEO Optimizer > Site & Schema)
@@ -68,13 +69,38 @@ numa resposta de FAQ, vira link automaticamente no HTML (não altera o schema).
 --------------------------------------------------------------------------------
 3. CONTROLE DE ROBÔS (GEO Optimizer > Controle de Robôs)
 --------------------------------------------------------------------------------
-Cada robô: Permitir ou Bloquear. Alteram o robots.txt:
-  GPTBot (OpenAI), PerplexityBot (Perplexity), Google-Extended (Gemini/SGE), CCBot (Common Crawl).
+Cada robô: Permitir ou Bloquear. Gera regras no robots.txt (Allow ou Disallow):
+  GPTBot (OpenAI), OAI-SearchBot (ChatGPT Search), ChatGPT-User, ClaudeBot
+  (Anthropic), PerplexityBot, Google-Extended (Gemini), Applebot-Extended (Apple)
+  e CCBot (Common Crawl).
+Os robôs adicionados na versão 2.2 (OAI-SearchBot, ChatGPT-User, ClaudeBot,
+Applebot-Extended) têm a opção "Não alterar": nesse caso nenhuma regra é escrita.
+
+Regras que ajudam a decidir:
+• Bloquear um robô de TREINO (GPTBot, ClaudeBot, Google-Extended, CCBot) mantém o
+  conteúdo fora do treinamento, mas não impede que as páginas sejam citadas.
+• Bloquear um robô de BUSCA (OAI-SearchBot, PerplexityBot) impede que aquele
+  mecanismo cite as páginas.
+
+Limitações:
+• Se existir um arquivo robots.txt físico na raiz do site, o WordPress não gera o
+  robots.txt virtual e estas regras não são aplicadas (a tela avisa).
+• Se o site estiver marcado como "Desencorajar mecanismos de busca" (Configurações >
+  Leitura), nenhuma regra é acrescentada.
+• O robots.txt virtual só existe quando o WordPress está na raiz do domínio.
 
 --------------------------------------------------------------------------------
 4. IA ANALYTICS (opcional)
 --------------------------------------------------------------------------------
 Se ativado, a aba IA Analytics mostra acessos recentes de modelos de IA ao site.
+• Reconhece, pelo User-Agent: GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot,
+  Claude-Web, Claude-User, anthropic-ai, PerplexityBot, Perplexity-User,
+  Google-Extended, Applebot, Amazonbot, Bytespider, meta-externalagent, CCBot,
+  cohere-ai e Omgilibot. O Googlebot comum não é contado como IA.
+• O IP é ANONIMIZADO antes de ser gravado (último octeto zerado no IPv4).
+• Guarda apenas os 100 acessos mais recentes.
+• Limitações: o User-Agent pode ser falsificado, e páginas entregues por cache de
+  página não passam pelo PHP, então esses acessos não são registrados.
 
 --------------------------------------------------------------------------------
 5. PERFIL DO USUÁRIO (Usuários > Editar usuário)
@@ -96,16 +122,30 @@ Se ativado, a aba IA Analytics mostra acessos recentes de modelos de IA ao site.
 6.1 Prévia e ferramentas
 Prévia do Snippet (Google/IA), Ver como LLM (IA), Pré-visualizar JSON-LD.
 
+Checklist "pronto para IA" (topo da meta box, atualiza enquanto você edita):
+  1. Abre com uma resposta direta — bloco/shortcode de resumo (TL;DR) no início, ou
+     primeiro parágrafo com 15 a 90 palavras.
+  2. Usa títulos em formato de pergunta — pelo menos 25% dos H2/H3 (mínimo de um).
+     Perguntas do bloco AI-Driven FAQ contam como títulos.
+  3. Tem listas ou tabelas.
+  4. Tem profundidade suficiente — mínimo de 300 palavras.
+  5. Conteúdo atualizado — modificado ou verificado nos últimos 365 dias. Em post
+     novo, o item passa e a data nasce ao salvar.
+São heurísticas de ESTRUTURA: indicam se a página tem a forma que mecanismos de
+resposta costumam extrair; não medem se uma IA de fato cita o site.
+Ajustes por filtro: geo_optimizer_checklist_min_words (padrão 300) e
+geo_optimizer_checklist_max_age_days (padrão 365).
+
 6.2 Campos principais
 • Tipo de Conteúdo (Schema) — Article, WebPage, Product, SoftwareApplication, HowTo, LocalBusiness.
 • Palavras-chave (IA Keywords) — Termos separados por vírgula → keywords no schema.
 • Seção/Categoria do Conteúdo → articleSection.
-• Tom e Natureza do Conteúdo — Objetivo, Analítico, Tutorial, Subjetivo (armazenado).
+• Tom e Natureza do Conteúdo — Objetivo, Analítico, Tutorial, Subjetivo (armazenado; ainda não vai ao schema).
 • Entidade Principal (Assunto) → about (Thing) no schema.
 • URL da Entidade (Wikipedia/Wikidata) → about.sameAs.
 • Fatos Principais (AI Fact-Sheet) — 3 a 5 fatos, um por linha → description do Article.
-• Legenda Multimodal para IA (Imagens) — Armazenado (score/uso futuro).
-• Afirmações Principais (Key Claims) — Armazenado (score).
+• Legenda Multimodal para IA (Imagens) — Armazenado (ainda não vai ao schema).
+• Afirmações Principais (Key Claims) — Uma por linha; usado no GEO Score (não vai ao schema).
 • Habilitar Otimização para Voz (Speakable) — Ativa SpeakableSpecification.
 • Última Verificação de Fatos, Revisado por (Autoridade) — Armazenado (score).
 • Fontes e Citações — Uma por linha (Nome - URL ou só URL) → citation no Article.
@@ -115,7 +155,8 @@ Product: Marca, Preço, Moeda. SoftwareApplication: SO, Categoria. HowTo: Tempo 
 LocalBusiness: Endereço, Cidade, Estado, CEP, País, Lat/Lng, Telefone, Faixa de Preço.
 
 6.4 GEO Score
-Calculado com base nos campos preenchidos; exibido na interface.
+Calculado com base nos campos preenchidos e na estrutura do conteúdo; exibido na
+interface. É independente do Checklist "pronto para IA" (6.1).
 
 --------------------------------------------------------------------------------
 7. SHORTCODES
@@ -130,7 +171,8 @@ Calculado com base nos campos preenchidos; exibido na interface.
   Gera FAQPage; primeira frase até 150 caracteres; links internos automáticos.
 
 [geo_faq_display] ou [geo_faq_display post_id="123"]
-  Exibe no HTML as FAQs da página/post. Use quando "ocultar conteúdo principal"
+  Exibe no HTML as FAQs da página/post (shortcodes e blocos AI-Driven FAQ, inclusive
+  blocos dentro de grupos/colunas). Use quando "ocultar conteúdo principal"
   estiver ativo (tema custom): coloque em Woody Snippets, ACF, widget ou template
   (<?php echo do_shortcode('[geo_faq_display]'); ?>).
 
@@ -153,6 +195,11 @@ GEO Citation (Como Citar) = [geo_citation]
 Fontes de Autoridade = [geo_sources] + [geo_source]
 GEO Comparison Table = [geo_comparison]
 
+O bloco AI-Driven FAQ (e o shortcode [geo_ai_faq]) alimentam o schema FAQPage e o
+[geo_faq_display]. Use um formato por página: misturar [geo_ai_faq question=".."
+answer=".."] com [geo_ai_faq]...[/geo_ai_faq] na mesma página é ambíguo no próprio
+WordPress.
+
 --------------------------------------------------------------------------------
 9. CLASSES CSS (FAQ e resumo)
 --------------------------------------------------------------------------------
@@ -163,23 +210,65 @@ GEO Comparison Table = [geo_comparison]
 --------------------------------------------------------------------------------
 10. INTEGRAÇÃO YOAST SEO
 --------------------------------------------------------------------------------
-Com Yoast ativo, o GEO enriquece o grafo de schema do Yoast em vez de imprimir
-JSON-LD próprio, evitando duplicação.
+Com o Yoast ativo, o GEO NÃO imprime JSON-LD próprio: ele enriquece o grafo do
+Yoast (filtro wpseo_schema_graph), evitando duplicação.
+• Entram no grafo: about, citações, speakable, keywords, genre, mainEntity e o
+  FAQPage gerado a partir dos blocos/shortcodes do GEO.
+• Se a página já tiver FAQ do bloco do Yoast, as perguntas do GEO são SOMADAS (sem
+  repetir perguntas iguais).
+• llms.txt do Yoast: fica em Yoast SEO > Configurações > Funcionalidades do site >
+  Ferramentas de IA. Quando ligado, o Yoast grava um arquivo físico llms.txt na
+  raiz, que o servidor entrega no lugar do llms.txt dinâmico do GEO (que inclui
+  Cases e idiomas). Mantenha o do Yoast DESLIGADO; a tela do GEO avisa se ele
+  estiver ligado ou se existir um llms.txt físico.
+• Não use o GEO junto de outro plugin de SEO que imprima JSON-LD (ex.: Squirrly):
+  haveria blocos duplicados e conflito de robots.txt/llms.txt.
 
 --------------------------------------------------------------------------------
-11. llms.txt (opcional)
+11. llms.txt (automático)
 --------------------------------------------------------------------------------
-/llms.txt — Sumário em texto (site, posts recentes). /llms-full.txt — Export
-com conteúdo. Geração dinâmica ao acessar a URL (não é arquivo físico).
+/llms.txt — Sumário em texto: site, idioma, outros idiomas e conteúdo essencial
+(até 100 itens). /llms-full.txt — Export com o conteúdo (até 50 itens).
+• Geração dinâmica (não é arquivo físico), em texto puro, com cache de 1 hora
+  (limpo ao salvar ou apagar conteúdo).
+• Inclui TODOS os tipos de conteúdo públicos (posts, páginas e CPTs, como Cases);
+  anexos e conteúdo protegido por senha ficam de fora.
+• Multilíngue: /llms.txt é o idioma padrão; os demais ficam em /en/llms.txt etc.
+  O índice do idioma padrão lista os outros.
+• Filtros: geo_optimizer_llms_post_types, geo_optimizer_llms_index_limit,
+  geo_optimizer_llms_full_limit.
+• Um arquivo llms.txt físico na raiz substitui o dinâmico (ver seção 10).
+
+--------------------------------------------------------------------------------
+11A. INDEXNOW (GEO Optimizer > IndexNow)
+--------------------------------------------------------------------------------
+Avisa Bing, Yandex e outros mecanismos participantes quando uma URL é publicada,
+atualizada ou despublicada. O Google NÃO participa do IndexNow (use o sitemap).
+• Ativar: marque a opção e salve. A chave é criada automaticamente e o arquivo
+  https://seusite/{chave}.txt precisa abrir no navegador mostrando a chave.
+• Envio automático em posts, páginas e CPTs públicos (sem rascunhos, revisões ou
+  conteúdo com senha); a mesma URL não é reenviada em menos de 1 minuto.
+• Falhas de rede, 429 ou 5xx geram novas tentativas após 5, 15 e 60 minutos.
+• Registro dos últimos envios na própria aba, com botões "Enviar a página inicial
+  agora" (teste), "Gerar nova chave" e "Limpar registro".
+• O plugin IGNORA o envio (e registra o motivo) quando o site está em ambiente local
+  (localhost, IP, .local, .test) ou marcado como "Desencorajar mecanismos de busca".
+
+--------------------------------------------------------------------------------
+11B. SITES MULTILÍNGUES (Polylang / WPML)
+--------------------------------------------------------------------------------
+• O schema inclui inLanguage por página (ex.: pt-BR, en-US) e no WebSite.
+• O llms.txt é gerado por idioma (ver seção 11) e só lista conteúdo daquele idioma.
+• Sem Polylang/WPML, o idioma usado é o do WordPress (Configurações > Geral).
 
 --------------------------------------------------------------------------------
 12. RESUMO RÁPIDO
 --------------------------------------------------------------------------------
-GEO Optimizer (menu): Robôs, Site & Schema, IA Analytics.
+GEO Optimizer (menu): Robôs, IndexNow, Site & Schema, IA Analytics.
 Usuários > Perfil: SameAs, Título, LinkedIn, Especialidades, Outros links.
-Post/Página (meta box): Tipo, keywords, entidade, fact-sheet, citações, etc.
+Post/Página (meta box): Checklist, tipo, keywords, entidade, fact-sheet, citações.
 Conteúdo: Shortcodes e blocos GEO.
 
 ================================================================================
-Documento compatível com GEO Optimizer 2.0.x | Agência FOME | agenciafome.com
+Documento compatível com GEO Optimizer 2.2.x | Agência FOME | agenciafome.com
 ================================================================================
