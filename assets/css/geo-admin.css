@@ -1,0 +1,489 @@
+/**
+ * GEO Optimizer - visual do metabox no editor.
+ * Tudo sob .geo-ui para não vazar para o resto do admin.
+ */
+
+.geo-ui {
+	--geo-primary: #2271b1;
+	--geo-primary-dark: #135e96;
+	--geo-ok: #1a7f37;
+	--geo-mid: #b26a00;
+	--geo-low: #b32d2e;
+	--geo-border: #dcdcde;
+	--geo-bg-soft: #f6f7f7;
+	--geo-text: #1d2327;
+	--geo-muted: #646970;
+	--geo-radius: 8px;
+	color: var(--geo-text);
+}
+
+.geo-ui *,
+.geo-ui *::before,
+.geo-ui *::after {
+	box-sizing: border-box;
+}
+
+/* ---------- Cartão de score ---------- */
+.geo-score-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 16px;
+	margin: 0 0 16px;
+	padding: 16px 18px;
+	background: #fff;
+	border: 1px solid var(--geo-border);
+	border-left: 4px solid var(--geo-muted);
+	border-radius: var(--geo-radius);
+}
+
+.geo-score-card.is-ok {
+	border-left-color: var(--geo-ok);
+}
+
+.geo-score-card.is-mid {
+	border-left-color: var(--geo-mid);
+}
+
+.geo-score-card.is-low {
+	border-left-color: var(--geo-low);
+}
+
+.geo-score-ring {
+	--geo-ring-color: var(--geo-muted);
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	width: 64px;
+	height: 64px;
+	border-radius: 50%;
+	background: conic-gradient(var(--geo-ring-color) calc(var(--geo-pct, 0) * 1%), #e5e7eb 0);
+	position: relative;
+}
+
+.geo-score-ring::before {
+	content: "";
+	position: absolute;
+	inset: 6px;
+	border-radius: 50%;
+	background: #fff;
+}
+
+.geo-score-ring span {
+	position: relative;
+	font-size: 20px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.is-ok .geo-score-ring {
+	--geo-ring-color: var(--geo-ok);
+}
+
+.is-mid .geo-score-ring {
+	--geo-ring-color: var(--geo-mid);
+}
+
+.is-low .geo-score-ring {
+	--geo-ring-color: var(--geo-low);
+}
+
+.geo-score-body {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.geo-score-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.geo-score-title {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.geo-score-title small {
+	font-weight: 400;
+	color: var(--geo-muted);
+}
+
+.geo-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 10px;
+	font-size: 12px;
+	background: var(--geo-bg-soft);
+	border: 1px solid var(--geo-border);
+	border-radius: 999px;
+}
+
+.geo-pill b.is-ok {
+	color: var(--geo-ok);
+}
+
+.geo-pill b.is-mid {
+	color: var(--geo-mid);
+}
+
+.geo-pill b.is-low {
+	color: var(--geo-low);
+}
+
+.geo-tips {
+	margin-top: 8px;
+}
+
+.geo-tips summary {
+	cursor: pointer;
+	color: var(--geo-primary);
+	font-size: 13px;
+}
+
+.geo-tips summary:focus-visible {
+	outline: 2px solid var(--geo-primary);
+	outline-offset: 2px;
+}
+
+.geo-tips ul {
+	margin: 8px 0 0 18px;
+	padding: 0;
+	list-style: disc;
+	font-size: 13px;
+	color: var(--geo-muted);
+}
+
+.geo-tips li {
+	margin: 0 0 4px;
+}
+
+/* ---------- Abas ---------- */
+.geo-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0;
+	border-bottom: 1px solid var(--geo-border);
+}
+
+.geo-tab {
+	margin: 0 0 -1px;
+	padding: 10px 16px;
+	font: inherit;
+	font-weight: 500;
+	color: var(--geo-muted);
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: var(--geo-radius) var(--geo-radius) 0 0;
+	cursor: pointer;
+}
+
+.geo-tab:hover {
+	color: var(--geo-primary-dark);
+	background: var(--geo-bg-soft);
+}
+
+.geo-tab:focus-visible {
+	outline: 2px solid var(--geo-primary);
+	outline-offset: -2px;
+}
+
+.geo-tab[aria-selected="true"] {
+	color: var(--geo-text);
+	font-weight: 600;
+	background: #fff;
+	border-color: var(--geo-border);
+	border-bottom-color: #fff;
+}
+
+.geo-tab[hidden] {
+	display: none;
+}
+
+.geo-panel {
+	padding: 20px 4px 4px;
+}
+
+.geo-panel[hidden] {
+	display: none;
+}
+
+/* ---------- Seções e campos ---------- */
+.geo-section {
+	margin: 0 0 24px;
+	padding: 0;
+	border: 0;
+}
+
+.geo-section > legend,
+.geo-section-title {
+	display: block;
+	width: 100%;
+	margin: 0 0 12px;
+	padding: 0 0 6px;
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--geo-muted);
+	border-bottom: 1px solid var(--geo-border);
+}
+
+.geo-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px 20px;
+}
+
+.geo-col-2 {
+	grid-column: 1 / -1;
+}
+
+@media (max-width: 782px) {
+	.geo-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.geo-score-card {
+		flex-direction: column;
+	}
+}
+
+.geo-field {
+	display: block;
+}
+
+.geo-label {
+	display: block;
+	margin: 0 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.geo-hint {
+	display: block;
+	margin: 0 0 6px;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--geo-muted);
+}
+
+.geo-ui input[type="text"],
+.geo-ui input[type="url"],
+.geo-ui input[type="date"],
+.geo-ui select,
+.geo-ui textarea {
+	display: block;
+	width: 100%;
+	max-width: none;
+	margin: 0;
+}
+
+.geo-ui textarea {
+	min-height: 72px;
+	resize: vertical;
+}
+
+.geo-ui input:focus,
+.geo-ui select:focus,
+.geo-ui textarea:focus {
+	border-color: var(--geo-primary);
+	box-shadow: 0 0 0 1px var(--geo-primary);
+}
+
+/* ---------- Contador de caracteres ---------- */
+.geo-char-counter {
+	display: block;
+	margin-top: 4px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.geo-char-counter:empty {
+	display: none;
+}
+
+.geo-char-counter.geo-counter-ok {
+	color: var(--geo-ok);
+}
+
+.geo-char-counter.geo-counter-near,
+.geo-char-counter.geo-counter-limit {
+	color: var(--geo-mid);
+}
+
+.geo-char-counter.geo-counter-over {
+	display: inline-block;
+	padding: 2px 8px;
+	color: var(--geo-low);
+	background: #fcf0f1;
+	border-radius: 4px;
+}
+
+/* ---------- Interruptor (Speakable) ---------- */
+.geo-switch {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 12px 14px;
+	background: var(--geo-bg-soft);
+	border: 1px solid var(--geo-border);
+	border-radius: var(--geo-radius);
+}
+
+.geo-switch input[type="checkbox"] {
+	margin-top: 3px;
+}
+
+/* ---------- Cartões (checklist e prévia) ---------- */
+.geo-card {
+	margin: 0 0 20px;
+	padding: 16px 18px;
+	background: #fff;
+	border: 1px solid var(--geo-border);
+	border-radius: var(--geo-radius);
+}
+
+.geo-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin: 0 0 12px;
+}
+
+.geo-card-title {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.geo-card-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.geo-check-count {
+	font-weight: 700;
+}
+
+.geo-check-count.is-ok {
+	color: var(--geo-ok);
+}
+
+.geo-check-count.is-mid {
+	color: var(--geo-mid);
+}
+
+.geo-check-count.is-low {
+	color: var(--geo-low);
+}
+
+.geo-check-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.geo-check-item {
+	display: flex;
+	gap: 10px;
+	margin: 0;
+	padding: 10px 0;
+	border-top: 1px solid #f0f0f1;
+}
+
+.geo-check-item:first-child {
+	border-top: 0;
+}
+
+.geo-check-item .dashicons {
+	flex: 0 0 auto;
+	margin-top: 1px;
+}
+
+.geo-check-item.is-pass .dashicons {
+	color: var(--geo-ok);
+}
+
+.geo-check-item.is-fail .dashicons {
+	color: var(--geo-mid);
+}
+
+.geo-check-label {
+	display: block;
+	font-weight: 600;
+}
+
+.geo-check-detail {
+	display: block;
+	font-size: 12px;
+	color: var(--geo-muted);
+}
+
+.geo-snippet-title {
+	margin: 0 0 3px;
+	font-size: 18px;
+	color: #1a0dab;
+}
+
+.geo-snippet-text {
+	font-size: 14px;
+	line-height: 1.58;
+	color: #4d5156;
+}
+
+/* ---------- Modal "Ver como LLM" ---------- */
+.geo-modal {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	display: none;
+	background: rgba(0, 0, 0, 0.7);
+}
+
+.geo-modal-box {
+	width: min(900px, 90%);
+	max-height: 80vh;
+	margin: 5vh auto 0;
+	padding: 20px;
+	overflow-y: auto;
+	background: #fff;
+	border-radius: 10px;
+	box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+}
+
+.geo-modal-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 0 0 16px;
+	padding: 0 0 10px;
+	border-bottom: 1px solid #eee;
+}
+
+.geo-modal-head h2 {
+	margin: 0;
+}
+
+.geo-modal-close {
+	padding: 0 6px;
+	font-size: 26px;
+	line-height: 1;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+.geo-modal-content {
+	padding: 20px;
+	font-family: monospace;
+	white-space: pre-wrap;
+	background: #f4f4f4;
+	border-radius: 5px;
+}

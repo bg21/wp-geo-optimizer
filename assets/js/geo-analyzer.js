@@ -232,7 +232,7 @@
         const updateUI = function(score, tips, simplicityScore) {
             let $container = $('#geo-score-container');
             if (!$container.length) {
-                $('.geo-metabox-content').prepend('<div id="geo-score-container" style="background:#f0f0f0; padding:10px; margin-bottom:15px; border-left:4px solid #0073aa;"></div>');
+                $('.geo-metabox-content').prepend('<div id="geo-score-container" class="geo-score-card"></div>');
                 $container = $('#geo-score-container');
             }
 
@@ -249,20 +249,31 @@
                 $previewText.text($factSheet.substring(0, 160) + '...');
             }
 
-            let color = score > 70 ? 'green' : (score > 40 ? 'orange' : 'red');
-            let simplicityColor = simplicityScore > 80 ? 'green' : (simplicityScore > 60 ? 'orange' : 'red');
-            
-            $container.html(`
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong>GEO Score: <span style="color:${color}">${score}/100</span></strong>
-                    <span style="font-size:11px; background:#fff; padding:2px 6px; border-radius:10px; border:1px solid #ddd;">
-                        LLM Simplicity: <span style="color:${simplicityColor}">${simplicityScore}%</span>
-                    </span>
-                </div>
-                <ul style="margin: 5px 0 0 15px; font-size: 12px; list-style: disc;">
-                    ${tips.map(tip => `<li>${tip}</li>`).join('')}
-                </ul>
-            `);
+            const level = score > 70 ? 'ok' : (score > 40 ? 'mid' : 'low');
+            const simplicityLevel = simplicityScore > 80 ? 'ok' : (simplicityScore > 60 ? 'mid' : 'low');
+
+            // Mantém a lista de sugestões aberta/fechada entre as atualizações automáticas.
+            const tipsWereOpen = $container.find('details.geo-tips').prop('open') === true;
+
+            const tipsHtml = tips.length
+                ? `<details class="geo-tips"${tipsWereOpen ? ' open' : ''}>
+                        <summary>${tips.length} ${tips.length === 1 ? 'sugestão' : 'sugestões'} para melhorar</summary>
+                        <ul>${tips.map(tip => `<li>${tip}</li>`).join('')}</ul>
+                   </details>`
+                : '<p class="geo-score-sub">Tudo certo por aqui.</p>';
+
+            $container
+                .attr('class', 'geo-score-card is-' + level)
+                .html(`
+                    <div class="geo-score-ring" style="--geo-pct:${score}" role="img" aria-label="GEO Score ${score} de 100"><span>${score}</span></div>
+                    <div class="geo-score-body">
+                        <div class="geo-score-head">
+                            <span class="geo-score-title">GEO Score <small>de 100</small></span>
+                            <span class="geo-pill">LLM Simplicity <b class="is-${simplicityLevel}">${simplicityScore}%</b></span>
+                        </div>
+                        ${tipsHtml}
+                    </div>
+                `);
         };
 
         // Modal LLM-View Logic
@@ -355,17 +366,21 @@
         const renderChecklist = function(data) {
             const $c = $('#geo-checklist-container');
             if (!$c.length || !data || !data.checks) return;
-            const color = data.passed === data.total ? '#1a7f37' : (data.passed >= 3 ? '#b26a00' : '#b32d2e');
-            let html = '<div style="display:flex; justify-content:space-between; align-items:center;">' +
-                '<strong>Checklist: pronto para IA</strong>' +
-                '<span style="font-weight:600; color:' + color + ';">' + data.passed + '/' + data.total + '</span></div>' +
-                '<ul style="margin:8px 0 0; padding:0; list-style:none;">';
+            const level = data.passed === data.total ? 'ok' : (data.passed >= 3 ? 'mid' : 'low');
+            let html = '<div class="geo-card-head">' +
+                '<h4 class="geo-card-title">Checklist: pronto para IA</h4>' +
+                '<span class="geo-check-count is-' + level + '">' + data.passed + '/' + data.total + '</span></div>' +
+                '<ul class="geo-check-list">';
             data.checks.forEach(function(ch) {
-                const icon = ch.passed ? '✅' : '⚠️';
-                html += '<li style="margin:0 0 6px;"><span aria-hidden="true">' + icon + '</span> ' +
-                    '<strong>' + escapeHtml(ch.label) + '</strong>' +
-                    '<div style="font-size:12px; color:#555; margin-left:22px;">' + escapeHtml(ch.detail) +
-                    (ch.tip ? ' <em>' + escapeHtml(ch.tip) + '</em>' : '') + '</div></li>';
+                const cls = ch.passed ? 'is-pass' : 'is-fail';
+                const icon = ch.passed ? 'dashicons-yes-alt' : 'dashicons-warning';
+                const status = ch.passed ? 'Ok' : 'Atenção';
+                html += '<li class="geo-check-item ' + cls + '">' +
+                    '<span class="dashicons ' + icon + '" aria-hidden="true"></span>' +
+                    '<span><span class="screen-reader-text">' + status + ': </span>' +
+                    '<span class="geo-check-label">' + escapeHtml(ch.label) + '</span>' +
+                    '<span class="geo-check-detail">' + escapeHtml(ch.detail) +
+                    (ch.tip ? ' <em>' + escapeHtml(ch.tip) + '</em>' : '') + '</span></span></li>';
             });
             html += '</ul>';
             $c.html(html);

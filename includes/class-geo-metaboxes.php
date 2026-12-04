@@ -101,235 +101,333 @@ class GEO_Metaboxes {
 
     /**
      * Renderiza o conteúdo da Meta Box
+     *
+     * Layout em abas (Conteúdo, Autoridade, Mídia, Tipo específico, Checklist e prévia).
+     * Os estilos ficam em assets/css/geo-admin.css e o comportamento em assets/js/geo-admin.js.
+     * IDs, names e data-attributes dos campos são usados por geo-analyzer.js e pelo save_meta_boxes().
      */
     public function render_meta_box( $post ) {
         // Nonce para segurança
         wp_nonce_field( 'geo_optimizer_save', 'geo_optimizer_nonce' );
-        ?>
-        <style>
-            .geo-char-counter { display: block; font-size: 11px; margin-top: 4px; font-weight: 600; }
-            .geo-char-counter.geo-counter-ok { color: #46b450; }
-            .geo-char-counter.geo-counter-near { color: #f56e28; }
-            .geo-char-counter.geo-counter-limit { color: #f56e28; }
-            .geo-char-counter.geo-counter-over { color: #d94f4f; background: #fbeaea; padding: 2px 6px; border-radius: 3px; display: inline-block; margin-top: 4px; }
-        </style>
-        <?php
-        $fact_sheet = get_post_meta( $post->ID, '_geo_fact_sheet', true );
-        $is_speakable = get_post_meta( $post->ID, '_geo_is_speakable', true );
-        $citations = get_post_meta( $post->ID, '_geo_citations_raw', true );
-        $reviewed_by = get_post_meta( $post->ID, '_geo_reviewed_by', true );
-        $last_fact_checked = get_post_meta( $post->ID, '_geo_last_fact_checked', true );
-        $image_caption = get_post_meta( $post->ID, '_geo_image_caption', true );
-        $primary_entity = get_post_meta( $post->ID, '_geo_primary_entity', true );
+
+        $fact_sheet         = get_post_meta( $post->ID, '_geo_fact_sheet', true );
+        $is_speakable       = get_post_meta( $post->ID, '_geo_is_speakable', true );
+        $citations          = get_post_meta( $post->ID, '_geo_citations_raw', true );
+        $reviewed_by        = get_post_meta( $post->ID, '_geo_reviewed_by', true );
+        $last_fact_checked  = get_post_meta( $post->ID, '_geo_last_fact_checked', true );
+        $image_caption      = get_post_meta( $post->ID, '_geo_image_caption', true );
+        $primary_entity     = get_post_meta( $post->ID, '_geo_primary_entity', true );
         $primary_entity_url = get_post_meta( $post->ID, '_geo_primary_entity_url', true );
-        $key_claims = get_post_meta( $post->ID, '_geo_key_claims', true );
-        $content_type = get_post_meta( $post->ID, '_geo_content_type', true );
-
+        $key_claims         = get_post_meta( $post->ID, '_geo_key_claims', true );
+        $content_type       = get_post_meta( $post->ID, '_geo_content_type', true );
+        $content_tone       = get_post_meta( $post->ID, '_geo_content_tone', true ) ?: 'Objective';
         ?>
-        <div class="geo-metabox-content">
-            <div id="geo-checklist-container" aria-live="polite" style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:12px 15px; margin-bottom:15px;">
-                <strong><?php esc_html_e( 'Checklist: pronto para IA', 'geo-optimizer' ); ?></strong>
-                <p class="description" style="margin:4px 0 0;"><?php esc_html_e( 'Analisando o conteúdo…', 'geo-optimizer' ); ?></p>
-            </div>
-            <!-- Snippet Viewer (Novo) -->
-            <div id="geo-snippet-viewer" style="background: #fff; border: 1px solid #ddd; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-family: arial, sans-serif;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <h4 style="margin: 0; color: #202124; font-size: 14px;"><?php esc_html_e( 'Prévia do Snippet (Google/IA)', 'geo-optimizer' ); ?></h4>
-                    <div style="display:flex;gap:8px">
-                        <button type="button" id="geo-llm-preview-btn" class="button button-secondary"><?php esc_html_e( 'Ver como LLM (IA)', 'geo-optimizer' ); ?></button>
-                        <button type="button" id="geo-schema-preview-btn" class="button button-secondary"><?php esc_html_e( 'Pré‑visualizar JSON‑LD', 'geo-optimizer' ); ?></button>
-                    </div>
-                </div>
-                <div id="google-preview" style="max-width: 600px;">
-                    <div style="color: #202124; font-size: 18px; margin-bottom: 3px; cursor: pointer;">Título do seu post aparecerá aqui</div>
-                    <div style="color: #4d5156; font-size: 14px; line-height: 1.58;" id="snippet-preview-text">
-                        Comece a preencher o Fact-Sheet ou o FAQ para ver a mágica acontecer...
-                    </div>
+        <div class="geo-metabox-content geo-ui">
+
+            <!-- Score (preenchido por geo-analyzer.js) -->
+            <div id="geo-score-container" class="geo-score-card" aria-live="polite">
+                <div class="geo-score-body">
+                    <span class="geo-score-title"><?php esc_html_e( 'Analisando o conteúdo…', 'geo-optimizer' ); ?></span>
                 </div>
             </div>
-            
-            <p>
-                <label for="geo_content_type"><strong><?php esc_html_e( 'Tipo de Conteúdo (Schema):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Como a IA deve classificar este conteúdo?', 'geo-optimizer' ); ?></span>
-                <select id="geo_content_type" name="geo_content_type" style="width:100%; margin-top:10px;">
-                    <option value="Article" <?php selected( $content_type, 'Article' ); ?>><?php esc_html_e( 'Artigo / Post de Blog', 'geo-optimizer' ); ?></option>
-                    <option value="WebPage" <?php selected( $content_type, 'WebPage' ); ?>><?php esc_html_e( 'WebPage / Página Genérica', 'geo-optimizer' ); ?></option>
-                    <option value="Product" <?php selected( $content_type, 'Product' ); ?>><?php esc_html_e( 'Produto / Serviço', 'geo-optimizer' ); ?></option>
-                    <option value="SoftwareApplication" <?php selected( $content_type, 'SoftwareApplication' ); ?>><?php esc_html_e( 'Software / App / Ferramenta', 'geo-optimizer' ); ?></option>
-                    <option value="HowTo" <?php selected( $content_type, 'HowTo' ); ?>><?php esc_html_e( 'Tutorial / Como Fazer (HowTo)', 'geo-optimizer' ); ?></option>
-                    <option value="LocalBusiness" <?php selected( $content_type, 'LocalBusiness' ); ?>><?php esc_html_e( 'LocalBusiness (Negócio Local)', 'geo-optimizer' ); ?></option>
-                </select>
-            </p>
 
-            <p>
-                <label for="geo_keywords"><strong><?php esc_html_e( 'Palavras-chave (IA Keywords):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Termos semânticos cruciais, separados por vírgula.', 'geo-optimizer' ); ?></span>
-                <input type="text" id="geo_keywords" name="geo_keywords" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_keywords', true) ); ?>" data-geo-max-chars="500" maxlength="500" style="width:100%; margin-top:10px;">
-                <span id="geo_keywords_counter" class="geo-char-counter" aria-live="polite"></span>
-            </p>
+            <div class="geo-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Seções do GEO Optimizer', 'geo-optimizer' ); ?>">
+                <button type="button" class="geo-tab" role="tab" id="geo-tab-conteudo" aria-controls="geo-panel-conteudo" aria-selected="true"><?php esc_html_e( 'Conteúdo', 'geo-optimizer' ); ?></button>
+                <button type="button" class="geo-tab" role="tab" id="geo-tab-autoridade" aria-controls="geo-panel-autoridade" aria-selected="false" tabindex="-1"><?php esc_html_e( 'Autoridade', 'geo-optimizer' ); ?></button>
+                <button type="button" class="geo-tab" role="tab" id="geo-tab-midia" aria-controls="geo-panel-midia" aria-selected="false" tabindex="-1"><?php esc_html_e( 'Mídia', 'geo-optimizer' ); ?></button>
+                <button type="button" class="geo-tab" role="tab" id="geo-tab-tipo" aria-controls="geo-panel-tipo" aria-selected="false" tabindex="-1" hidden><?php esc_html_e( 'Tipo específico', 'geo-optimizer' ); ?></button>
+                <button type="button" class="geo-tab" role="tab" id="geo-tab-checklist" aria-controls="geo-panel-checklist" aria-selected="false" tabindex="-1"><?php esc_html_e( 'Checklist e prévia', 'geo-optimizer' ); ?></button>
+            </div>
 
-            <p>
-                <label for="geo_article_section"><strong><?php esc_html_e( 'Seção/Categoria do Conteúdo:', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Ex: SEO, Tecnologia, Saúde.', 'geo-optimizer' ); ?></span>
-                <input type="text" id="geo_article_section" name="geo_article_section" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_article_section', true) ); ?>" style="width:100%; margin-top:10px;">
-            </p>
+            <!-- ============ Aba: Conteúdo ============ -->
+            <div class="geo-panel" role="tabpanel" id="geo-panel-conteudo" aria-labelledby="geo-tab-conteudo">
 
-            <?php $content_tone = get_post_meta( $post->ID, '_geo_content_tone', true ) ?: 'Objective'; ?>
-            <p>
-                <label for="geo_content_tone"><strong><?php esc_html_e( 'Tom e Natureza do Conteúdo:', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Sinalize se este é um fato objetivo, uma análise ou opinião.', 'geo-optimizer' ); ?></span>
-                <select id="geo_content_tone" name="geo_content_tone" style="width:100%; margin-top:10px;">
-                    <option value="Objective" <?php selected( $content_tone, 'Objective' ); ?>><?php esc_html_e( 'Objetivo (Fatos e Pesquisa)', 'geo-optimizer' ); ?></option>
-                    <option value="Analytical" <?php selected( $content_tone, 'Analytical' ); ?>><?php esc_html_e( 'Analítico (Análise de Especialista)', 'geo-optimizer' ); ?></option>
-                    <option value="Tutorial" <?php selected( $content_tone, 'Tutorial' ); ?>><?php esc_html_e( 'Prático (Tutorial/Passo-a-passo)', 'geo-optimizer' ); ?></option>
-                    <option value="Subjective" <?php selected( $content_tone, 'Subjective' ); ?>><?php esc_html_e( 'Subjetivo (Opinião/Editorial)', 'geo-optimizer' ); ?></option>
-                </select>
-            </p>
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Classificação', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field" for="geo_content_type">
+                            <span class="geo-label"><?php esc_html_e( 'Tipo de conteúdo (Schema)', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Como a IA deve classificar este conteúdo?', 'geo-optimizer' ); ?></span>
+                            <select id="geo_content_type" name="geo_content_type">
+                                <option value="Article" <?php selected( $content_type, 'Article' ); ?>><?php esc_html_e( 'Artigo / Post de Blog', 'geo-optimizer' ); ?></option>
+                                <option value="WebPage" <?php selected( $content_type, 'WebPage' ); ?>><?php esc_html_e( 'WebPage / Página Genérica', 'geo-optimizer' ); ?></option>
+                                <option value="Product" <?php selected( $content_type, 'Product' ); ?>><?php esc_html_e( 'Produto / Serviço', 'geo-optimizer' ); ?></option>
+                                <option value="SoftwareApplication" <?php selected( $content_type, 'SoftwareApplication' ); ?>><?php esc_html_e( 'Software / App / Ferramenta', 'geo-optimizer' ); ?></option>
+                                <option value="HowTo" <?php selected( $content_type, 'HowTo' ); ?>><?php esc_html_e( 'Tutorial / Como Fazer (HowTo)', 'geo-optimizer' ); ?></option>
+                                <option value="LocalBusiness" <?php selected( $content_type, 'LocalBusiness' ); ?>><?php esc_html_e( 'LocalBusiness (Negócio Local)', 'geo-optimizer' ); ?></option>
+                            </select>
+                        </label>
 
-            <!-- Campos Específicos (Dinâmicos via JS no analyzer) -->
-            <div id="geo-special-fields" style="background: #f9f9f9; padding: 10px; border: 1px solid #ddd; border-radius: 4px; margin-top: 10px; display: none;">
-                
+                        <label class="geo-field" for="geo_content_tone">
+                            <span class="geo-label"><?php esc_html_e( 'Tom e natureza do conteúdo', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Fato objetivo, análise ou opinião?', 'geo-optimizer' ); ?></span>
+                            <select id="geo_content_tone" name="geo_content_tone">
+                                <option value="Objective" <?php selected( $content_tone, 'Objective' ); ?>><?php esc_html_e( 'Objetivo (Fatos e Pesquisa)', 'geo-optimizer' ); ?></option>
+                                <option value="Analytical" <?php selected( $content_tone, 'Analytical' ); ?>><?php esc_html_e( 'Analítico (Análise de Especialista)', 'geo-optimizer' ); ?></option>
+                                <option value="Tutorial" <?php selected( $content_tone, 'Tutorial' ); ?>><?php esc_html_e( 'Prático (Tutorial/Passo-a-passo)', 'geo-optimizer' ); ?></option>
+                                <option value="Subjective" <?php selected( $content_tone, 'Subjective' ); ?>><?php esc_html_e( 'Subjetivo (Opinião/Editorial)', 'geo-optimizer' ); ?></option>
+                            </select>
+                        </label>
+
+                        <label class="geo-field" for="geo_article_section">
+                            <span class="geo-label"><?php esc_html_e( 'Seção / categoria', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Ex: SEO, Tecnologia, Saúde.', 'geo-optimizer' ); ?></span>
+                            <input type="text" id="geo_article_section" name="geo_article_section" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_article_section', true ) ); ?>">
+                        </label>
+
+                        <label class="geo-field" for="geo_keywords">
+                            <span class="geo-label"><?php esc_html_e( 'Palavras-chave (IA Keywords)', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Termos semânticos cruciais, separados por vírgula.', 'geo-optimizer' ); ?></span>
+                            <input type="text" id="geo_keywords" name="geo_keywords" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_keywords', true ) ); ?>" data-geo-max-chars="500" maxlength="500">
+                            <span id="geo_keywords_counter" class="geo-char-counter" aria-live="polite"></span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Assunto (Entidade principal)', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field" for="geo_primary_entity">
+                            <span class="geo-label"><?php esc_html_e( 'Entidade principal', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Sobre o que exatamente é este conteúdo? Ex: iPhone 15 Pro, Estratégia de SEO 2024.', 'geo-optimizer' ); ?></span>
+                            <input type="text" id="geo_primary_entity" name="geo_primary_entity" value="<?php echo esc_attr( $primary_entity ); ?>" data-geo-max-chars="150" maxlength="150">
+                            <span id="geo_primary_entity_counter" class="geo-char-counter" aria-live="polite"></span>
+                        </label>
+
+                        <label class="geo-field" for="geo_primary_entity_url">
+                            <span class="geo-label"><?php esc_html_e( 'URL da entidade (Wikipedia/Wikidata)', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Link da entidade para remover ambiguidade (Wikificação).', 'geo-optimizer' ); ?></span>
+                            <input type="url" id="geo_primary_entity_url" name="geo_primary_entity_url" value="<?php echo esc_attr( $primary_entity_url ); ?>" placeholder="https://pt.wikipedia.org/wiki/Entidade">
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Resumo para IA', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field geo-col-2" for="geo_fact_sheet">
+                            <span class="geo-label"><?php esc_html_e( 'Fatos principais (AI Fact-Sheet)', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Liste 3 a 5 fatos cruciais, um por linha. As IAs usam isso para gerar resumos precisos. Os 2 primeiros viram a description no schema (máx. 160 caracteres).', 'geo-optimizer' ); ?></span>
+                            <textarea id="geo_fact_sheet" name="geo_fact_sheet" rows="5" data-geo-description-preview="160"><?php echo esc_textarea( $fact_sheet ); ?></textarea>
+                            <span id="geo_fact_sheet_counter" class="geo-char-counter" aria-live="polite"></span>
+                        </label>
+
+                        <label class="geo-field geo-col-2" for="geo_key_claims">
+                            <span class="geo-label"><?php esc_html_e( 'Afirmações principais (Key Claims)', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'As 3 principais descobertas ou declarações diretas (ex: "O PIB cresceu 2%"), uma por linha. A 1ª pode virar description (máx. 160 caracteres).', 'geo-optimizer' ); ?></span>
+                            <textarea id="geo_key_claims" name="geo_key_claims" rows="3" data-geo-first-line-max="160"><?php echo esc_textarea( $key_claims ); ?></textarea>
+                            <span id="geo_key_claims_counter" class="geo-char-counter" aria-live="polite"></span>
+                        </label>
+                    </div>
+                </fieldset>
+            </div>
+
+            <!-- ============ Aba: Autoridade ============ -->
+            <div class="geo-panel" role="tabpanel" id="geo-panel-autoridade" aria-labelledby="geo-tab-autoridade" hidden>
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Revisão e verificação (E-E-A-T)', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field" for="geo_reviewed_by">
+                            <span class="geo-label"><?php esc_html_e( 'Revisado por', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Especialista que revisou o conteúdo para garantir precisão.', 'geo-optimizer' ); ?></span>
+                            <input type="text" id="geo_reviewed_by" name="geo_reviewed_by" value="<?php echo esc_attr( $reviewed_by ); ?>">
+                        </label>
+
+                        <label class="geo-field" for="geo_last_fact_checked">
+                            <span class="geo-label"><?php esc_html_e( 'Última verificação de fatos', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Data da última validação das informações.', 'geo-optimizer' ); ?></span>
+                            <input type="date" id="geo_last_fact_checked" name="geo_last_fact_checked" value="<?php echo esc_attr( $last_fact_checked ); ?>">
+                        </label>
+
+                        <label class="geo-field geo-col-2" for="geo_citations">
+                            <span class="geo-label"><?php esc_html_e( 'Fontes e citações', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Uma fonte por linha. Formato: Nome - URL, ou apenas a URL.', 'geo-optimizer' ); ?></span>
+                            <textarea id="geo_citations" name="geo_citations" rows="3"><?php echo esc_textarea( $citations ); ?></textarea>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Voz', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-switch">
+                        <input type="checkbox" id="geo_is_speakable" name="geo_is_speakable" value="1" <?php checked( $is_speakable, '1' ); ?>>
+                        <label for="geo_is_speakable">
+                            <span class="geo-label"><?php esc_html_e( 'Habilitar otimização para voz (Speakable)', 'geo-optimizer' ); ?></span>
+                            <span class="geo-hint"><?php esc_html_e( 'Marca os fatos principais para serem lidos por assistentes de voz (Alexa, Google Assistant).', 'geo-optimizer' ); ?></span>
+                        </label>
+                    </div>
+                </fieldset>
+            </div>
+
+            <!-- ============ Aba: Mídia ============ -->
+            <div class="geo-panel" role="tabpanel" id="geo-panel-midia" aria-labelledby="geo-tab-midia" hidden>
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Imagem', 'geo-optimizer' ); ?></legend>
+                    <label class="geo-field" for="geo_image_caption">
+                        <span class="geo-label"><?php esc_html_e( 'Legenda multimodal para IA', 'geo-optimizer' ); ?></span>
+                        <span class="geo-hint"><?php esc_html_e( 'Descrição visual detalhada da imagem de destaque para IAs de visão (ex: GPT-4o, Gemini).', 'geo-optimizer' ); ?></span>
+                        <textarea id="geo_image_caption" name="geo_image_caption" rows="3"><?php echo esc_textarea( $image_caption ); ?></textarea>
+                    </label>
+                </fieldset>
+
+                <fieldset class="geo-section">
+                    <legend><?php esc_html_e( 'Vídeo (VideoObject)', 'geo-optimizer' ); ?></legend>
+                    <p class="geo-hint"><?php esc_html_e( 'Opcional. Preencha para adicionar VideoObject ao schema. Deixe vazio para auto-detectar YouTube/Vimeo no conteúdo.', 'geo-optimizer' ); ?></p>
+                    <div class="geo-grid">
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'URL do vídeo (embed)', 'geo-optimizer' ); ?></span>
+                            <input type="url" name="geo_video_embed_url" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_video_embed_url', true ) ); ?>" placeholder="https://www.youtube.com/embed/VIDEO_ID">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Nome do vídeo', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_video_name" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_video_name', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'URL da miniatura', 'geo-optimizer' ); ?></span>
+                            <input type="url" name="geo_video_thumbnail" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_video_thumbnail', true ) ); ?>">
+                        </label>
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'Descrição do vídeo', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_video_description" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_video_description', true ) ); ?>">
+                        </label>
+                    </div>
+                </fieldset>
+            </div>
+
+            <!-- ============ Aba: Tipo específico (aparece conforme o tipo escolhido) ============ -->
+            <div class="geo-panel" role="tabpanel" id="geo-panel-tipo" aria-labelledby="geo-tab-tipo" hidden>
+
                 <!-- Produto -->
-                <div class="geo-field-group geo-type-Product" style="display:none;">
-                    <label><strong><?php esc_html_e( 'Marca (Brand):', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_product_brand" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_product_brand', true) ); ?>" placeholder="Ex: Digidop" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Preço:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_product_price" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_product_price', true) ); ?>" placeholder="29.90" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Moeda (ISO):', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_product_currency" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_product_currency', true) ?: 'BRL' ); ?>" style="width:100%;">
-                </div>
+                <fieldset class="geo-section geo-field-group geo-type-Product" hidden>
+                    <legend><?php esc_html_e( 'Produto / Serviço', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'Marca (Brand)', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_product_brand" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_product_brand', true ) ); ?>" placeholder="Ex: Digidop">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Preço', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_product_price" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_product_price', true ) ); ?>" placeholder="29.90">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Moeda (ISO)', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_product_currency" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_product_currency', true ) ?: 'BRL' ); ?>">
+                        </label>
+                    </div>
+                </fieldset>
 
                 <!-- Software -->
-                <div class="geo-field-group geo-type-SoftwareApplication" style="display:none;">
-                    <label><strong><?php esc_html_e( 'Sistema Operacional:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_soft_os" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_soft_os', true) ?: 'Web, iOS, Android' ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Categoria do App:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_soft_category" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_soft_category', true) ?: 'BusinessApplication' ); ?>" style="width:100%;">
-                </div>
+                <fieldset class="geo-section geo-field-group geo-type-SoftwareApplication" hidden>
+                    <legend><?php esc_html_e( 'Software / App', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Sistema operacional', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_soft_os" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_soft_os', true ) ?: 'Web, iOS, Android' ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Categoria do app', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_soft_category" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_soft_category', true ) ?: 'BusinessApplication' ); ?>">
+                        </label>
+                    </div>
+                </fieldset>
 
                 <!-- HowTo -->
-                <div class="geo-field-group geo-type-HowTo" style="display:none;">
-                    <label><strong><?php esc_html_e( 'Tempo Total (ISO 8601):', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_howto_time" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_howto_time', true) ?: 'PT15M' ); ?>" placeholder="PT15M (15 min)" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Materiais (um por linha):', 'geo-optimizer' ); ?></strong></label>
-                    <textarea name="geo_howto_materials" rows="3" style="width:100%;" placeholder="Farinha&#10;Ovos&#10;Manteiga"><?php echo esc_textarea( get_post_meta($post->ID, '_geo_howto_materials', true) ); ?></textarea>
-                    <label><strong><?php esc_html_e( 'Passos (um por linha, formato: Nome|Texto ou só Texto):', 'geo-optimizer' ); ?></strong></label>
-                    <textarea name="geo_howto_steps" rows="5" style="width:100%;" placeholder="Pré-aqueça o forno|Ligue o forno a 180°C&#10;Misture os ingredientes|Em uma tigela..."><?php echo esc_textarea( get_post_meta($post->ID, '_geo_howto_steps', true) ); ?></textarea>
-                </div>
+                <fieldset class="geo-section geo-field-group geo-type-HowTo" hidden>
+                    <legend><?php esc_html_e( 'Tutorial (HowTo)', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'Tempo total (ISO 8601)', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_howto_time" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_howto_time', true ) ?: 'PT15M' ); ?>" placeholder="PT15M (15 min)">
+                        </label>
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'Materiais (um por linha)', 'geo-optimizer' ); ?></span>
+                            <textarea name="geo_howto_materials" rows="3" placeholder="Farinha&#10;Ovos&#10;Manteiga"><?php echo esc_textarea( get_post_meta( $post->ID, '_geo_howto_materials', true ) ); ?></textarea>
+                        </label>
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'Passos (um por linha, formato: Nome|Texto ou só Texto)', 'geo-optimizer' ); ?></span>
+                            <textarea name="geo_howto_steps" rows="5" placeholder="Pré-aqueça o forno|Ligue o forno a 180°C&#10;Misture os ingredientes|Em uma tigela..."><?php echo esc_textarea( get_post_meta( $post->ID, '_geo_howto_steps', true ) ); ?></textarea>
+                        </label>
+                    </div>
+                </fieldset>
 
                 <!-- LocalBusiness -->
-                <div class="geo-field-group geo-type-LocalBusiness" style="display:none;">
-                    <label><strong><?php esc_html_e( 'Endereço:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_address" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_address', true) ); ?>" placeholder="Rua Exemplo, 123" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Cidade:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_city" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_city', true) ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Estado/Região:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_region" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_region', true) ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'CEP:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_postcode" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_postcode', true) ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'País (ISO 2 letras):', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_country" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_country', true) ?: 'BR' ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Latitude:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_lat" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_lat', true) ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Longitude:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_lng" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_lng', true) ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Telefone:', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_tel" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_tel', true) ); ?>" style="width:100%;">
-                    <label><strong><?php esc_html_e( 'Faixa de Preço (ex: $$, $$$):', 'geo-optimizer' ); ?></strong></label>
-                    <input type="text" name="geo_local_price_range" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_price_range', true) ); ?>" style="width:100%;">
+                <fieldset class="geo-section geo-field-group geo-type-LocalBusiness" hidden>
+                    <legend><?php esc_html_e( 'Negócio local', 'geo-optimizer' ); ?></legend>
+                    <div class="geo-grid">
+                        <label class="geo-field geo-col-2">
+                            <span class="geo-label"><?php esc_html_e( 'Endereço', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_address" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_address', true ) ); ?>" placeholder="Rua Exemplo, 123">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Cidade', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_city" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_city', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Estado/Região', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_region" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_region', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'CEP', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_postcode" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_postcode', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'País (ISO 2 letras)', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_country" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_country', true ) ?: 'BR' ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Latitude', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_lat" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_lat', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Longitude', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_lng" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_lng', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Telefone', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_tel" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_tel', true ) ); ?>">
+                        </label>
+                        <label class="geo-field">
+                            <span class="geo-label"><?php esc_html_e( 'Faixa de preço (ex: $$, $$$)', 'geo-optimizer' ); ?></span>
+                            <input type="text" name="geo_local_price_range" value="<?php echo esc_attr( get_post_meta( $post->ID, '_geo_local_price_range', true ) ); ?>">
+                        </label>
+                    </div>
+                </fieldset>
+            </div>
+
+            <!-- ============ Aba: Checklist e prévia ============ -->
+            <div class="geo-panel" role="tabpanel" id="geo-panel-checklist" aria-labelledby="geo-tab-checklist" hidden>
+
+                <div id="geo-checklist-container" class="geo-card" aria-live="polite">
+                    <h4 class="geo-card-title"><?php esc_html_e( 'Checklist: pronto para IA', 'geo-optimizer' ); ?></h4>
+                    <p class="geo-hint"><?php esc_html_e( 'Analisando o conteúdo…', 'geo-optimizer' ); ?></p>
+                </div>
+
+                <!-- Snippet Viewer -->
+                <div id="geo-snippet-viewer" class="geo-card">
+                    <div class="geo-card-head">
+                        <h4 class="geo-card-title"><?php esc_html_e( 'Prévia do snippet (Google/IA)', 'geo-optimizer' ); ?></h4>
+                        <div class="geo-card-actions">
+                            <button type="button" id="geo-llm-preview-btn" class="button button-secondary"><?php esc_html_e( 'Ver como LLM (IA)', 'geo-optimizer' ); ?></button>
+                            <button type="button" id="geo-schema-preview-btn" class="button button-secondary"><?php esc_html_e( 'Pré‑visualizar JSON‑LD', 'geo-optimizer' ); ?></button>
+                        </div>
+                    </div>
+                    <div id="google-preview">
+                        <div class="geo-snippet-title"><?php esc_html_e( 'Título do seu post aparecerá aqui', 'geo-optimizer' ); ?></div>
+                        <div class="geo-snippet-text" id="snippet-preview-text">
+                            <?php esc_html_e( 'Comece a preencher o Fact-Sheet ou o FAQ para ver a prévia…', 'geo-optimizer' ); ?>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <script>
-                jQuery(document).ready(function($) {
-                    function toggleGeoFields() {
-                        var type = $('#geo_content_type').val();
-                        $('#geo-special-fields').show();
-                        $('.geo-field-group').hide();
-                        $('.geo-type-' + type).show();
-                        if (type === 'Article' || type === 'WebPage') $('#geo-special-fields').hide();
-                    }
-                    $('#geo_content_type').on('change', toggleGeoFields);
-                    toggleGeoFields();
-                });
-            </script>
-
-            <p>
-                <label for="geo_primary_entity"><strong><?php esc_html_e( 'Entidade Principal (Assunto):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Sobre o que exatamente é este conteúdo? (Ex: iPhone 15 Pro, Estratégia de SEO 2024)', 'geo-optimizer' ); ?></span>
-                <input type="text" id="geo_primary_entity" name="geo_primary_entity" value="<?php echo esc_attr( $primary_entity ); ?>" data-geo-max-chars="150" maxlength="150" style="width:100%; margin-top:10px;">
-                <span id="geo_primary_entity_counter" class="geo-char-counter" aria-live="polite"></span>
-            </p>
-
-            <p>
-                <label for="geo_primary_entity_url"><strong><?php esc_html_e( 'URL da Entidade (Wikipedia/Wikidata):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Link para a entidade na Wikipedia para remover ambiguidade (Wikificação).', 'geo-optimizer' ); ?></span>
-                <input type="url" id="geo_primary_entity_url" name="geo_primary_entity_url" value="<?php echo esc_attr( $primary_entity_url ); ?>" placeholder="https://pt.wikipedia.org/wiki/Entidade" style="width:100%; margin-top:10px;">
-            </p>
-
-            <p>
-                <label for="geo_fact_sheet"><strong><?php esc_html_e( 'Fatos Principais (AI Fact-Sheet):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Liste 3 a 5 fatos cruciais deste post. IAs usam isso para gerar resumos precisos. Os 2 primeiros fatos viram description no schema (máx 160 caracteres).', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_fact_sheet" name="geo_fact_sheet" rows="5" data-geo-description-preview="160" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $fact_sheet ); ?></textarea>
-                <span id="geo_fact_sheet_counter" class="geo-char-counter" aria-live="polite"></span>
-            </p>
-
-            <p>
-                <label for="geo_image_caption"><strong><?php esc_html_e( 'Legenda Multimodal para IA (Imagens):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Descrição visual detalhada da imagem de destaque para IAs de visão (ex: GPT-4o, Gemini).', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_image_caption" name="geo_image_caption" rows="2" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $image_caption ); ?></textarea>
-            </p>
-
-            <p>
-                <label for="geo_key_claims"><strong><?php esc_html_e( 'Afirmações Principais (Key Claims):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Liste as 3 principais descobertas ou declarações diretas (ex: "O PIB cresceu 2%"). Uma por linha. A 1ª pode ser usada como description (máx 160 caracteres).', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_key_claims" name="geo_key_claims" rows="3" data-geo-first-line-max="160" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $key_claims ); ?></textarea>
-                <span id="geo_key_claims_counter" class="geo-char-counter" aria-live="polite"></span>
-            </p>
-
-            <p>
-                <label><strong><?php esc_html_e( 'Vídeo (VideoObject):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Opcional. Preencha para adicionar VideoObject ao schema. Deixe vazio para auto-detectar YouTube/Vimeo no conteúdo.', 'geo-optimizer' ); ?></span><br>
-                <input type="url" name="geo_video_embed_url" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_embed_url', true) ); ?>" placeholder="https://www.youtube.com/embed/VIDEO_ID" style="width:100%; margin-top:5px;"><br>
-                <input type="text" name="geo_video_name" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_name', true) ); ?>" placeholder="<?php esc_attr_e( 'Nome do vídeo', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;"><br>
-                <input type="text" name="geo_video_description" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_description', true) ); ?>" placeholder="<?php esc_attr_e( 'Descrição', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;"><br>
-                <input type="url" name="geo_video_thumbnail" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_thumbnail', true) ); ?>" placeholder="<?php esc_attr_e( 'URL da miniatura', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;">
-            </p>
-
-            <p>
-                <input type="checkbox" id="geo_is_speakable" name="geo_is_speakable" value="1" <?php checked( $is_speakable, '1' ); ?>>
-                <label for="geo_is_speakable"><strong><?php esc_html_e( 'Habilitar Otimização para Voz (Speakable)', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Marca os fatos principais para serem lidos por assistentes de voz (Alexa, Google Assistant).', 'geo-optimizer' ); ?></span>
-            </p>
-
-            <p>
-                <label for="geo_last_fact_checked"><strong><?php esc_html_e( 'Última Verificação de Fatos:', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Data em que as informações deste post foram validadas pela última vez.', 'geo-optimizer' ); ?></span>
-                <input type="date" id="geo_last_fact_checked" name="geo_last_fact_checked" value="<?php echo esc_attr( $last_fact_checked ); ?>" style="width:100%; margin-top:10px;">
-            </p>
-
-            <p>
-                <label for="geo_reviewed_by"><strong><?php esc_html_e( 'Revisado por (Autoridade):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Nome do especialista que revisou este conteúdo para garantir precisão.', 'geo-optimizer' ); ?></span>
-                <input type="text" id="geo_reviewed_by" name="geo_reviewed_by" value="<?php echo esc_attr( $reviewed_by ); ?>" style="width:100%; margin-top:10px;">
-            </p>
-
-            <p>
-                <label for="geo_citations"><strong><?php esc_html_e( 'Fontes e Citações (Autoridade):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Adicione as fontes citadas (uma por linha). Formato: Nome - URL ou apenas a URL.', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_citations" name="geo_citations" rows="3" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $citations ); ?></textarea>
-            </p>
-
             <!-- LLM Preview Modal -->
-            <div id="geo-llm-modal" style="display:none; position:fixed; z-index:10000; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.7);">
-                <div style="background:#fff; margin:5% auto; padding:20px; width:80%; max-height:80%; overflow-y:auto; border-radius:10px; box-shadow:0 5px 15px rgba(0,0,0,0.5);">
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee; padding-bottom:10px; margin-bottom:20px;">
-                        <h2 style="margin:0;"><?php esc_html_e( 'LLM-View: O que a IA enxerga', 'geo-optimizer' ); ?></h2>
-                        <span id="close-geo-modal" style="cursor:pointer; font-size:24px;">&times;</span>
+            <div id="geo-llm-modal" class="geo-modal">
+                <div class="geo-modal-box">
+                    <div class="geo-modal-head">
+                        <h2><?php esc_html_e( 'LLM-View: O que a IA enxerga', 'geo-optimizer' ); ?></h2>
+                        <button type="button" id="close-geo-modal" class="geo-modal-close" aria-label="<?php esc_attr_e( 'Fechar', 'geo-optimizer' ); ?>">&times;</button>
                     </div>
-                    <div id="geo-llm-content" style="font-family: monospace; background:#f4f4f4; padding:20px; white-space: pre-wrap; border-radius:5px;">
-                        <!-- Conteúdo será injetado via JS -->
-                    </div>
+                    <div id="geo-llm-content" class="geo-modal-content"></div>
                 </div>
             </div>
         </div>

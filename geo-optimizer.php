@@ -1329,8 +1329,22 @@ Allow: /
                 'geo-optimizer-analyzer', 
                 plugin_dir_url( __FILE__ ) . 'assets/js/geo-analyzer.js', 
                 array( 'jquery' ), 
-                self::VERSION, 
+                filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/geo-analyzer.js' ), 
                 true 
+            );
+            // Visual (abas, grid, score) e comportamento das abas do metabox
+            wp_enqueue_style(
+                'geo-optimizer-admin',
+                plugin_dir_url( __FILE__ ) . 'assets/css/geo-admin.css',
+                array( 'dashicons' ),
+                filemtime( plugin_dir_path( __FILE__ ) . 'assets/css/geo-admin.css' )
+            );
+            wp_enqueue_script(
+                'geo-optimizer-admin',
+                plugin_dir_url( __FILE__ ) . 'assets/js/geo-admin.js',
+                array( 'jquery' ),
+                filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/geo-admin.js' ),
+                true
             );
             // Localize nonce for AJAX preview
             wp_localize_script( 'geo-optimizer-analyzer', 'GEO_ANALYZER', array(
