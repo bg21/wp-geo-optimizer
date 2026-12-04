@@ -12,6 +12,11 @@ class GEO_Metaboxes {
     public function __construct() {
         add_action( 'add_meta_boxes', array( $this, 'register_meta_boxes' ) );
         add_action( 'save_post', array( $this, 'save_meta_boxes' ) );
+        // Perfil do usuário: campos GEO (sameAs para autor)
+        add_action( 'show_user_profile', array( $this, 'render_user_profile_fields' ) );
+        add_action( 'edit_user_profile', array( $this, 'render_user_profile_fields' ) );
+        add_action( 'personal_options_update', array( $this, 'save_user_profile_fields' ) );
+        add_action( 'edit_user_profile_update', array( $this, 'save_user_profile_fields' ) );
     }
 
     /**
@@ -29,12 +34,74 @@ class GEO_Metaboxes {
     }
 
     /**
+     * Renderiza campos adicionais no perfil do usuário (Author sameAs links)
+     */
+    public function render_user_profile_fields( $user ) {
+        // Nonce para segurança ao salvar o campo do perfil
+        wp_nonce_field( 'geo_author_same_as_save', 'geo_author_same_as_nonce' );
+        $same_as = get_user_meta( $user->ID, 'geo_author_same_as', true );
+        ?>
+        <h3><?php esc_html_e( 'GEO Optimizer - Autor / E-E-A-T', 'geo-optimizer' ); ?></h3>
+        <table class="form-table">
+            <tr>
+                <th><label for="geo_author_same_as"><?php esc_html_e( 'SameAs (URLs) do Autor', 'geo-optimizer' ); ?></label></th>
+                <td>
+                    <textarea name="geo_author_same_as" id="geo_author_same_as" rows="3" cols="30" style="width:100%;"><?php echo esc_textarea( $same_as ); ?></textarea>
+                    <p class="description"><?php esc_html_e( 'Uma URL por linha (LinkedIn, Wikipedia, Twitter). Usado no schema Person.sameAs.', 'geo-optimizer' ); ?></p>
+                </td>
+            </tr>
+        </table>
+        <?php
+    }
+
+    /**
+     * Salva os campos do perfil do usuário
+     */
+    public function save_user_profile_fields( $user_id ) {
+        if ( ! current_user_can( 'edit_user', $user_id ) ) {
+            return false;
+        }
+        // Verifica nonce
+        $nonce = isset( $_POST['geo_author_same_as_nonce'] ) ? wp_unslash( $_POST['geo_author_same_as_nonce'] ) : '';
+        $nonce = sanitize_text_field( $nonce );
+        if ( empty( $nonce ) || ! wp_verify_nonce( $nonce, 'geo_author_same_as_save' ) ) {
+            return false;
+        }
+        if ( isset( $_POST['geo_author_same_as'] ) ) {
+            $raw = sanitize_textarea_field( wp_unslash( $_POST['geo_author_same_as'] ) );
+            // Normaliza quebras e valida URLs individualmente
+            $lines = array_filter( array_map( 'trim', preg_split( "/\r\n|\n|\r/", $raw ) ) );
+            $outs = array();
+            foreach ( $lines as $line ) {
+                if ( empty( $line ) ) continue;
+                // adiciona https se necessário
+                if ( ! preg_match( '/^https?:\/\//i', $line ) ) {
+                    $line = 'https://' . $line;
+                }
+                if ( filter_var( $line, FILTER_VALIDATE_URL ) ) {
+                    $outs[] = esc_url_raw( $line );
+                }
+            }
+            update_user_meta( $user_id, 'geo_author_same_as', implode( "\n", $outs ) );
+        }
+        return true;
+    }
+
+    /**
      * Renderiza o conteúdo da Meta Box
      */
     public function render_meta_box( $post ) {
         // Nonce para segurança
         wp_nonce_field( 'geo_optimizer_save', 'geo_optimizer_nonce' );
-
+        ?>
+        <style>
+            .geo-char-counter { display: block; font-size: 11px; margin-top: 4px; font-weight: 600; }
+            .geo-char-counter.geo-counter-ok { color: #46b450; }
+            .geo-char-counter.geo-counter-near { color: #f56e28; }
+            .geo-char-counter.geo-counter-limit { color: #f56e28; }
+            .geo-char-counter.geo-counter-over { color: #d94f4f; background: #fbeaea; padding: 2px 6px; border-radius: 3px; display: inline-block; margin-top: 4px; }
+        </style>
+        <?php
         $fact_sheet = get_post_meta( $post->ID, '_geo_fact_sheet', true );
         $is_speakable = get_post_meta( $post->ID, '_geo_is_speakable', true );
         $citations = get_post_meta( $post->ID, '_geo_citations_raw', true );
@@ -45,26 +112,21 @@ class GEO_Metaboxes {
         $primary_entity_url = get_post_meta( $post->ID, '_geo_primary_entity_url', true );
         $key_claims = get_post_meta( $post->ID, '_geo_key_claims', true );
         $content_type = get_post_meta( $post->ID, '_geo_content_type', true );
-        $org_same_as_override = get_post_meta( $post->ID, '_geo_org_same_as_override', true );
-
-        // Se for a página inicial (Front Page) e não houver tipo definido, use WebPage
-        $is_front = ( (int) get_option( 'page_on_front' ) === (int) $post->ID );
-        if ( $is_front && empty( $content_type ) ) {
-            $content_type = 'WebPage';
-        }
-
-        // Se for a página inicial e não houver Entidade Principal preenchida, preencha com o nome do site
-        if ( $is_front && empty( $primary_entity ) ) {
-            $primary_entity = get_bloginfo( 'name' );
-        }
 
         ?>
         <div class="geo-metabox-content">
+            <div id="geo-checklist-container" aria-live="polite" style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:12px 15px; margin-bottom:15px;">
+                <strong><?php esc_html_e( 'Checklist: pronto para IA', 'geo-optimizer' ); ?></strong>
+                <p class="description" style="margin:4px 0 0;"><?php esc_html_e( 'Analisando o conteúdo…', 'geo-optimizer' ); ?></p>
+            </div>
             <!-- Snippet Viewer (Novo) -->
             <div id="geo-snippet-viewer" style="background: #fff; border: 1px solid #ddd; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-family: arial, sans-serif;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                     <h4 style="margin: 0; color: #202124; font-size: 14px;"><?php esc_html_e( 'Prévia do Snippet (Google/IA)', 'geo-optimizer' ); ?></h4>
-                    <button type="button" id="geo-llm-preview-btn" class="button button-secondary"><?php esc_html_e( 'Ver como LLM (IA)', 'geo-optimizer' ); ?></button>
+                    <div style="display:flex;gap:8px">
+                        <button type="button" id="geo-llm-preview-btn" class="button button-secondary"><?php esc_html_e( 'Ver como LLM (IA)', 'geo-optimizer' ); ?></button>
+                        <button type="button" id="geo-schema-preview-btn" class="button button-secondary"><?php esc_html_e( 'Pré‑visualizar JSON‑LD', 'geo-optimizer' ); ?></button>
+                    </div>
                 </div>
                 <div id="google-preview" style="max-width: 600px;">
                     <div style="color: #202124; font-size: 18px; margin-bottom: 3px; cursor: pointer;">Título do seu post aparecerá aqui</div>
@@ -79,11 +141,25 @@ class GEO_Metaboxes {
                 <span class="description"><?php esc_html_e( 'Como a IA deve classificar este conteúdo?', 'geo-optimizer' ); ?></span>
                 <select id="geo_content_type" name="geo_content_type" style="width:100%; margin-top:10px;">
                     <option value="Article" <?php selected( $content_type, 'Article' ); ?>><?php esc_html_e( 'Artigo / Post de Blog', 'geo-optimizer' ); ?></option>
-                    <option value="WebPage" <?php selected( $content_type, 'WebPage' ); ?>><?php esc_html_e( 'Página Web (WebPage)', 'geo-optimizer' ); ?></option>
+                    <option value="WebPage" <?php selected( $content_type, 'WebPage' ); ?>><?php esc_html_e( 'WebPage / Página Genérica', 'geo-optimizer' ); ?></option>
                     <option value="Product" <?php selected( $content_type, 'Product' ); ?>><?php esc_html_e( 'Produto / Serviço', 'geo-optimizer' ); ?></option>
                     <option value="SoftwareApplication" <?php selected( $content_type, 'SoftwareApplication' ); ?>><?php esc_html_e( 'Software / App / Ferramenta', 'geo-optimizer' ); ?></option>
                     <option value="HowTo" <?php selected( $content_type, 'HowTo' ); ?>><?php esc_html_e( 'Tutorial / Como Fazer (HowTo)', 'geo-optimizer' ); ?></option>
+                    <option value="LocalBusiness" <?php selected( $content_type, 'LocalBusiness' ); ?>><?php esc_html_e( 'LocalBusiness (Negócio Local)', 'geo-optimizer' ); ?></option>
                 </select>
+            </p>
+
+            <p>
+                <label for="geo_keywords"><strong><?php esc_html_e( 'Palavras-chave (IA Keywords):', 'geo-optimizer' ); ?></strong></label><br>
+                <span class="description"><?php esc_html_e( 'Termos semânticos cruciais, separados por vírgula.', 'geo-optimizer' ); ?></span>
+                <input type="text" id="geo_keywords" name="geo_keywords" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_keywords', true) ); ?>" data-geo-max-chars="500" maxlength="500" style="width:100%; margin-top:10px;">
+                <span id="geo_keywords_counter" class="geo-char-counter" aria-live="polite"></span>
+            </p>
+
+            <p>
+                <label for="geo_article_section"><strong><?php esc_html_e( 'Seção/Categoria do Conteúdo:', 'geo-optimizer' ); ?></strong></label><br>
+                <span class="description"><?php esc_html_e( 'Ex: SEO, Tecnologia, Saúde.', 'geo-optimizer' ); ?></span>
+                <input type="text" id="geo_article_section" name="geo_article_section" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_article_section', true) ); ?>" style="width:100%; margin-top:10px;">
             </p>
 
             <?php $content_tone = get_post_meta( $post->ID, '_geo_content_tone', true ) ?: 'Objective'; ?>
@@ -103,6 +179,8 @@ class GEO_Metaboxes {
                 
                 <!-- Produto -->
                 <div class="geo-field-group geo-type-Product" style="display:none;">
+                    <label><strong><?php esc_html_e( 'Marca (Brand):', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_product_brand" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_product_brand', true) ); ?>" placeholder="Ex: Digidop" style="width:100%;">
                     <label><strong><?php esc_html_e( 'Preço:', 'geo-optimizer' ); ?></strong></label>
                     <input type="text" name="geo_product_price" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_product_price', true) ); ?>" placeholder="29.90" style="width:100%;">
                     <label><strong><?php esc_html_e( 'Moeda (ISO):', 'geo-optimizer' ); ?></strong></label>
@@ -121,6 +199,32 @@ class GEO_Metaboxes {
                 <div class="geo-field-group geo-type-HowTo" style="display:none;">
                     <label><strong><?php esc_html_e( 'Tempo Total (ISO 8601):', 'geo-optimizer' ); ?></strong></label>
                     <input type="text" name="geo_howto_time" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_howto_time', true) ?: 'PT15M' ); ?>" placeholder="PT15M (15 min)" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Materiais (um por linha):', 'geo-optimizer' ); ?></strong></label>
+                    <textarea name="geo_howto_materials" rows="3" style="width:100%;" placeholder="Farinha&#10;Ovos&#10;Manteiga"><?php echo esc_textarea( get_post_meta($post->ID, '_geo_howto_materials', true) ); ?></textarea>
+                    <label><strong><?php esc_html_e( 'Passos (um por linha, formato: Nome|Texto ou só Texto):', 'geo-optimizer' ); ?></strong></label>
+                    <textarea name="geo_howto_steps" rows="5" style="width:100%;" placeholder="Pré-aqueça o forno|Ligue o forno a 180°C&#10;Misture os ingredientes|Em uma tigela..."><?php echo esc_textarea( get_post_meta($post->ID, '_geo_howto_steps', true) ); ?></textarea>
+                </div>
+
+                <!-- LocalBusiness -->
+                <div class="geo-field-group geo-type-LocalBusiness" style="display:none;">
+                    <label><strong><?php esc_html_e( 'Endereço:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_address" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_address', true) ); ?>" placeholder="Rua Exemplo, 123" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Cidade:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_city" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_city', true) ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Estado/Região:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_region" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_region', true) ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'CEP:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_postcode" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_postcode', true) ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'País (ISO 2 letras):', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_country" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_country', true) ?: 'BR' ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Latitude:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_lat" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_lat', true) ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Longitude:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_lng" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_lng', true) ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Telefone:', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_tel" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_tel', true) ); ?>" style="width:100%;">
+                    <label><strong><?php esc_html_e( 'Faixa de Preço (ex: $$, $$$):', 'geo-optimizer' ); ?></strong></label>
+                    <input type="text" name="geo_local_price_range" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_local_price_range', true) ); ?>" style="width:100%;">
                 </div>
             </div>
 
@@ -131,7 +235,7 @@ class GEO_Metaboxes {
                         $('#geo-special-fields').show();
                         $('.geo-field-group').hide();
                         $('.geo-type-' + type).show();
-                        if (type === 'Article') $('#geo-special-fields').hide();
+                        if (type === 'Article' || type === 'WebPage') $('#geo-special-fields').hide();
                     }
                     $('#geo_content_type').on('change', toggleGeoFields);
                     toggleGeoFields();
@@ -141,13 +245,8 @@ class GEO_Metaboxes {
             <p>
                 <label for="geo_primary_entity"><strong><?php esc_html_e( 'Entidade Principal (Assunto):', 'geo-optimizer' ); ?></strong></label><br>
                 <span class="description"><?php esc_html_e( 'Sobre o que exatamente é este conteúdo? (Ex: iPhone 15 Pro, Estratégia de SEO 2024)', 'geo-optimizer' ); ?></span>
-                <input type="text" id="geo_primary_entity" name="geo_primary_entity" value="<?php echo esc_attr( $primary_entity ); ?>" style="width:100%; margin-top:10px;">
-            </p>
-
-            <p>
-                <label for="geo_org_same_as_override"><strong><?php esc_html_e( 'Organization sameAs (override por página, uma URL por linha):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Opcional: URLs oficiais para a organização (LinkedIn, Wikipedia). Substitui a configuração global para esta página.', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_org_same_as_override" name="geo_org_same_as_override" rows="2" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $org_same_as_override ); ?></textarea>
+                <input type="text" id="geo_primary_entity" name="geo_primary_entity" value="<?php echo esc_attr( $primary_entity ); ?>" data-geo-max-chars="150" maxlength="150" style="width:100%; margin-top:10px;">
+                <span id="geo_primary_entity_counter" class="geo-char-counter" aria-live="polite"></span>
             </p>
 
             <p>
@@ -158,8 +257,9 @@ class GEO_Metaboxes {
 
             <p>
                 <label for="geo_fact_sheet"><strong><?php esc_html_e( 'Fatos Principais (AI Fact-Sheet):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Liste 3 a 5 fatos cruciais deste post. IAs usam isso para gerar resumos precisos.', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_fact_sheet" name="geo_fact_sheet" rows="5" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $fact_sheet ); ?></textarea>
+                <span class="description"><?php esc_html_e( 'Liste 3 a 5 fatos cruciais deste post. IAs usam isso para gerar resumos precisos. Os 2 primeiros fatos viram description no schema (máx 160 caracteres).', 'geo-optimizer' ); ?></span>
+                <textarea id="geo_fact_sheet" name="geo_fact_sheet" rows="5" data-geo-description-preview="160" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $fact_sheet ); ?></textarea>
+                <span id="geo_fact_sheet_counter" class="geo-char-counter" aria-live="polite"></span>
             </p>
 
             <p>
@@ -170,8 +270,18 @@ class GEO_Metaboxes {
 
             <p>
                 <label for="geo_key_claims"><strong><?php esc_html_e( 'Afirmações Principais (Key Claims):', 'geo-optimizer' ); ?></strong></label><br>
-                <span class="description"><?php esc_html_e( 'Liste as 3 principais descobertas ou declarações diretas (ex: "O PIB cresceu 2%"). Uma por linha.', 'geo-optimizer' ); ?></span>
-                <textarea id="geo_key_claims" name="geo_key_claims" rows="3" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $key_claims ); ?></textarea>
+                <span class="description"><?php esc_html_e( 'Liste as 3 principais descobertas ou declarações diretas (ex: "O PIB cresceu 2%"). Uma por linha. A 1ª pode ser usada como description (máx 160 caracteres).', 'geo-optimizer' ); ?></span>
+                <textarea id="geo_key_claims" name="geo_key_claims" rows="3" data-geo-first-line-max="160" style="width:100%; margin-top:10px;"><?php echo esc_textarea( $key_claims ); ?></textarea>
+                <span id="geo_key_claims_counter" class="geo-char-counter" aria-live="polite"></span>
+            </p>
+
+            <p>
+                <label><strong><?php esc_html_e( 'Vídeo (VideoObject):', 'geo-optimizer' ); ?></strong></label><br>
+                <span class="description"><?php esc_html_e( 'Opcional. Preencha para adicionar VideoObject ao schema. Deixe vazio para auto-detectar YouTube/Vimeo no conteúdo.', 'geo-optimizer' ); ?></span><br>
+                <input type="url" name="geo_video_embed_url" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_embed_url', true) ); ?>" placeholder="https://www.youtube.com/embed/VIDEO_ID" style="width:100%; margin-top:5px;"><br>
+                <input type="text" name="geo_video_name" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_name', true) ); ?>" placeholder="<?php esc_attr_e( 'Nome do vídeo', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;"><br>
+                <input type="text" name="geo_video_description" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_description', true) ); ?>" placeholder="<?php esc_attr_e( 'Descrição', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;"><br>
+                <input type="url" name="geo_video_thumbnail" value="<?php echo esc_attr( get_post_meta($post->ID, '_geo_video_thumbnail', true) ); ?>" placeholder="<?php esc_attr_e( 'URL da miniatura', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;">
             </p>
 
             <p>
@@ -230,18 +340,6 @@ class GEO_Metaboxes {
             return;
         }
 
-        // Se for a Front Page e nenhum tipo foi enviado, assegura WebPage
-        $page_on_front = (int) get_option( 'page_on_front' );
-        if ( $page_on_front === (int) $post_id ) {
-            if ( ! isset( $_POST['geo_content_type'] ) ) {
-                update_post_meta( $post_id, '_geo_content_type', 'WebPage' );
-            }
-            // Se não foi enviada entidade principal, grava o nome do site como fallback
-            if ( ! isset( $_POST['geo_primary_entity'] ) || empty( trim( $_POST['geo_primary_entity'] ) ) ) {
-                update_post_meta( $post_id, '_geo_primary_entity', sanitize_text_field( get_bloginfo( 'name' ) ) );
-            }
-        }
-
         // Salvar Fact-Sheet
         if ( isset( $_POST['geo_fact_sheet'] ) ) {
             update_post_meta( $post_id, '_geo_fact_sheet', sanitize_textarea_field( wp_unslash( $_POST['geo_fact_sheet'] ) ) );
@@ -269,28 +367,52 @@ class GEO_Metaboxes {
 
         // Salvar campos específicos
         $fields_to_save = array(
+            'geo_product_brand',
             'geo_product_price',
             'geo_product_currency',
             'geo_soft_os',
             'geo_soft_category',
-            'geo_howto_time'
+            'geo_howto_time',
+            'geo_howto_materials',
+            'geo_howto_steps',
+            'geo_local_address',
+            'geo_local_city',
+            'geo_local_region',
+            'geo_local_postcode',
+            'geo_local_country',
+            'geo_local_lat',
+            'geo_local_lng',
+            'geo_local_tel',
+            'geo_local_price_range',
+            'geo_keywords',
+            'geo_article_section'
         );
 
         foreach ( $fields_to_save as $field ) {
-            if ( isset( $_POST[$field] ) ) {
-                update_post_meta( $post_id, '_' . $field, sanitize_text_field( wp_unslash( $_POST[$field] ) ) );
+            if ( isset( $_POST[ $field ] ) ) {
+                $val = in_array( $field, array( 'geo_howto_materials', 'geo_howto_steps' ), true )
+                    ? sanitize_textarea_field( wp_unslash( $_POST[ $field ] ) )
+                    : sanitize_text_field( wp_unslash( $_POST[ $field ] ) );
+                update_post_meta( $post_id, '_' . $field, $val );
             }
+        }
+
+        if ( isset( $_POST['geo_video_embed_url'] ) ) {
+            update_post_meta( $post_id, '_geo_video_embed_url', esc_url_raw( wp_unslash( $_POST['geo_video_embed_url'] ) ) );
+        }
+        if ( isset( $_POST['geo_video_name'] ) ) {
+            update_post_meta( $post_id, '_geo_video_name', sanitize_text_field( wp_unslash( $_POST['geo_video_name'] ) ) );
+        }
+        if ( isset( $_POST['geo_video_description'] ) ) {
+            update_post_meta( $post_id, '_geo_video_description', sanitize_text_field( wp_unslash( $_POST['geo_video_description'] ) ) );
+        }
+        if ( isset( $_POST['geo_video_thumbnail'] ) ) {
+            update_post_meta( $post_id, '_geo_video_thumbnail', esc_url_raw( wp_unslash( $_POST['geo_video_thumbnail'] ) ) );
         }
 
         // Salvar Entidade Principal
         if ( isset( $_POST['geo_primary_entity'] ) ) {
             update_post_meta( $post_id, '_geo_primary_entity', sanitize_text_field( wp_unslash( $_POST['geo_primary_entity'] ) ) );
-        }
-
-        // Salvar override de sameAs da Organization (opcional)
-        if ( isset( $_POST['geo_org_same_as_override'] ) ) {
-            $raw = sanitize_textarea_field( wp_unslash( $_POST['geo_org_same_as_override'] ) );
-            update_post_meta( $post_id, '_geo_org_same_as_override', $raw );
         }
 
         // Salvar URL da Entidade Principal
@@ -377,13 +499,15 @@ class GEO_Metaboxes {
         if ( strpos( $content, 'wp:geo-optimizer/comparison' ) !== false ) $score += 5;
         if ( strpos( $content, 'wp:geo-optimizer/citation' ) !== false ) $score += 5;
         
-        // 5. Metadados (10+10+10+5+5+5 = 45pts)
+        // 5. Metadados (10+10+10+5+5+5+5+5 = 55pts)
         if ( get_post_meta( $post_id, '_geo_primary_entity', true ) ) $score += 10;
         if ( get_post_meta( $post_id, '_geo_primary_entity_url', true ) ) $score += 10;
         if ( get_post_meta( $post_id, '_geo_reviewed_by', true ) ) $score += 10;
         if ( get_post_meta( $post_id, '_geo_last_fact_checked', true ) ) $score += 5;
         if ( get_post_meta( $post_id, '_geo_key_claims', true ) ) $score += 5;
         if ( get_post_meta( $post_id, '_geo_image_caption', true ) ) $score += 5;
+        if ( get_post_meta( $post_id, '_geo_keywords', true ) ) $score += 5;
+        if ( get_post_meta( $post_id, '_geo_citations', true ) ) $score += 5;
 
         // 6. Simplicidade (Média fixa para salvamento PHP)
         $score += 5; 

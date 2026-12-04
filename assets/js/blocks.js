@@ -23,13 +23,45 @@
             // Limpa HTML para contar caracteres da primeira frase/resposta curta
             const cleanAnswer = answer ? answer.replace(/<[^>]*>?/gm, '') : '';
             const charCount = cleanAnswer.length;
-            const isOverLimit = charCount > 150;
+            const maxChars = 150;
+            const remaining = maxChars - charCount;
+            const isOverLimit = charCount > maxChars;
+            const isNearLimit = remaining <= 20 && remaining > 0;
+
+            // Calcula primeira frase para preview
+            let firstLayer = '';
+            let restLayer = '';
+            if (cleanAnswer) {
+                if (charCount <= maxChars) {
+                    firstLayer = cleanAnswer;
+                } else {
+                    // Tenta encontrar fim da primeira frase
+                    const sentenceEnd = cleanAnswer.substring(0, maxChars).lastIndexOf('.');
+                    const exclamationEnd = cleanAnswer.substring(0, maxChars).lastIndexOf('!');
+                    const questionEnd = cleanAnswer.substring(0, maxChars).lastIndexOf('?');
+                    const endPos = Math.max(sentenceEnd, exclamationEnd, questionEnd);
+                    
+                    if (endPos > 100) {
+                        firstLayer = cleanAnswer.substring(0, endPos + 1);
+                        restLayer = cleanAnswer.substring(endPos + 1).trim();
+                    } else {
+                        const lastSpace = cleanAnswer.substring(0, maxChars).lastIndexOf(' ');
+                        if (lastSpace > 100) {
+                            firstLayer = cleanAnswer.substring(0, lastSpace) + '...';
+                            restLayer = cleanAnswer.substring(lastSpace).trim();
+                        } else {
+                            firstLayer = cleanAnswer.substring(0, maxChars) + '...';
+                            restLayer = cleanAnswer.substring(maxChars).trim();
+                        }
+                    }
+                }
+            }
 
             return el('div', { className: className + ' geo-ai-faq-editor' },
                 el('div', { style: { border: '1px solid #0073aa', padding: '15px', borderRadius: '5px', background: '#fff' } },
                     el('strong', null, __('Pergunta para IA:', 'geo-optimizer')),
                     el(RichText, {
-                        tagName: 'h4',
+                        tagName: 'h3',
                         placeholder: __('Escreva a pergunta aqui...', 'geo-optimizer'),
                         value: question,
                         onChange: (val) => setAttributes({ question: val }),
@@ -41,12 +73,18 @@
                             style: { 
                                 fontSize: '11px', 
                                 fontWeight: 'bold',
-                                color: isOverLimit ? '#d94f4f' : '#46b450',
-                                background: isOverLimit ? '#fbeaea' : '#ecf7ed',
+                                color: isOverLimit ? '#d94f4f' : (isNearLimit ? '#f56e28' : '#46b450'),
+                                background: isOverLimit ? '#fbeaea' : (isNearLimit ? '#fff4e6' : '#ecf7ed'),
                                 padding: '2px 8px',
-                                borderRadius: '10px'
+                                borderRadius: '10px',
+                                border: isOverLimit ? '1px solid #d94f4f' : (isNearLimit ? '1px solid #f56e28' : 'none')
                             } 
-                        }, charCount + '/150')
+                        }, isOverLimit 
+                            ? __('Excede: ', 'geo-optimizer') + charCount + '/' + maxChars
+                            : remaining > 0 
+                                ? remaining + ' ' + __('caracteres restantes', 'geo-optimizer')
+                                : __('Limite atingido', 'geo-optimizer')
+                        )
                     ),
                     el(RichText, {
                         tagName: 'p',
@@ -55,8 +93,16 @@
                         onChange: (val) => setAttributes({ answer: val }),
                         style: { marginTop: '5px' }
                     }),
-                    isOverLimit && el('p', { style: { color: '#d94f4f', fontSize: '12px', margin: '5px 0 0' } }, 
-                        __('Atenção: A primeira camada deve ser direta (máx 150 caracteres) para melhor performance em IA.', 'geo-optimizer')
+                    firstLayer && el('div', { style: { marginTop: '10px', padding: '8px', background: '#f9f9f9', borderRadius: '3px', fontSize: '12px' } },
+                        el('strong', { style: { display: 'block', marginBottom: '5px', color: '#666' } }, __('Preview - Primeira Camada:', 'geo-optimizer')),
+                        el('span', { style: { color: '#333' } }, firstLayer),
+                        restLayer && el('span', { style: { color: '#999', fontStyle: 'italic' } }, ' ' + restLayer.substring(0, 50) + (restLayer.length > 50 ? '...' : ''))
+                    ),
+                    isOverLimit && el('p', { style: { color: '#d94f4f', fontSize: '12px', margin: '5px 0 0', fontWeight: 'bold' } }, 
+                        __('⚠ Atenção: A primeira camada deve ser direta (máx 150 caracteres) para melhor performance em IA e assistentes de voz.', 'geo-optimizer')
+                    ),
+                    !isOverLimit && isNearLimit && el('p', { style: { color: '#f56e28', fontSize: '11px', margin: '5px 0 0' } }, 
+                        __('💡 Você está próximo do limite. Mantenha a primeira frase concisa.', 'geo-optimizer')
                     )
                 )
             );
@@ -64,9 +110,10 @@
         save: function(props) {
             const { attributes: { question, answer } } = props;
 
+            // O processamento de links internos será feito no PHP via shortcode/filter
             return el('div', { className: 'geo-ai-faq-item', 'data-is-geo-faq': 'true' },
                 el(RichText.Content, {
-                    tagName: 'h4',
+                    tagName: 'h3',
                     className: 'geo-ai-faq-question',
                     value: question
                 }),
@@ -92,20 +139,47 @@
         },
         edit: function(props) {
             const { attributes: { summary }, setAttributes, className } = props;
+            const cleanSummary = summary ? summary.replace(/<[^>]*>?/gm, '') : '';
+            const charCount = cleanSummary.length;
+            const maxChars = 160;
+            const remaining = maxChars - charCount;
+            const isOverLimit = charCount > maxChars;
+            const isNearLimit = remaining <= 20 && remaining > 0;
 
             return el('div', { className: className + ' geo-summary-editor' },
                 el('div', { style: { border: '2px dashed #0073aa', padding: '15px', borderRadius: '5px', background: '#f9f9f9' } },
-                    el('strong', { style: { display: 'block', marginBottom: '10px', color: '#0073aa' } }, 
-                        '🚀 ' + __('Resumo GEO (TL;DR) - Para IAs e Leitores Rápidos', 'geo-optimizer')
+                    el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' } },
+                        el('strong', { style: { color: '#0073aa' } }, 
+                            '🚀 ' + __('Resumo GEO (TL;DR) - Para IAs e Leitores Rápidos', 'geo-optimizer')
+                        ),
+                        el('span', { 
+                            style: { 
+                                fontSize: '11px', 
+                                fontWeight: 'bold',
+                                color: isOverLimit ? '#d94f4f' : (isNearLimit ? '#f56e28' : '#46b450'),
+                                background: isOverLimit ? '#fbeaea' : (isNearLimit ? '#fff4e6' : '#ecf7ed'),
+                                padding: '2px 8px',
+                                borderRadius: '10px',
+                                border: isOverLimit ? '1px solid #d94f4f' : (isNearLimit ? '1px solid #f56e28' : 'none')
+                            } 
+                        }, isOverLimit 
+                            ? __('Excede: ', 'geo-optimizer') + charCount + '/' + maxChars
+                            : remaining > 0 
+                                ? remaining + ' ' + __('caracteres restantes', 'geo-optimizer')
+                                : __('Limite recomendado (160)', 'geo-optimizer')
+                        )
                     ),
                     el(RichText, {
                         tagName: 'div',
-                        placeholder: __('Escreva um resumo executivo de 2-3 frases aqui...', 'geo-optimizer'),
+                        placeholder: __('Escreva um resumo executivo de 2-3 frases (recomendado máx 160 caracteres)...', 'geo-optimizer'),
                         value: summary,
                         onChange: (val) => setAttributes({ summary: val }),
                     }),
                     el('p', { style: { fontSize: '11px', color: '#666', marginTop: '10px', fontStyle: 'italic' } }, 
-                        __('Este bloco ajuda IAs a capturarem a essência do conteúdo instantaneamente.', 'geo-optimizer')
+                        __('Este bloco ajuda IAs a capturarem a essência do conteúdo. 160 caracteres é o ideal para description no schema.', 'geo-optimizer')
+                    ),
+                    isOverLimit && el('p', { style: { color: '#d94f4f', fontSize: '12px', margin: '5px 0 0', fontWeight: 'bold' } }, 
+                        __('⚠ Recomendado: mantenha o resumo em até 160 caracteres para melhor performance em IAs.', 'geo-optimizer')
                     )
                 )
             );

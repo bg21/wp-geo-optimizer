@@ -1,7 +1,76 @@
 (function($) {
     'use strict';
 
+    /**
+     * Módulo de contadores de caracteres e validação GEO
+     */
+    const GeoCharCounters = {
+        DESC_MAX: 160,
+        updateCounter: function($el, $counter, current, max, label) {
+            if (!$counter.length) return;
+            const remaining = max - current;
+            const isOver = current > max;
+            const isNear = remaining <= 20 && remaining > 0;
+            let msg, cls;
+            if (isOver) {
+                msg = (label || '') + current + '/' + max + ' (excede ' + (current - max) + ')';
+                cls = 'geo-counter-over';
+            } else if (remaining <= 0) {
+                msg = (label || '') + max + '/' + max + ' (limite atingido)';
+                cls = 'geo-counter-limit';
+            } else {
+                msg = (label || '') + current + '/' + max + ' (' + remaining + ' restantes)';
+                cls = isNear ? 'geo-counter-near' : 'geo-counter-ok';
+            }
+            $counter.text(msg).attr('class', 'geo-char-counter ' + cls);
+        },
+        init: function() {
+            const self = this;
+            $('[data-geo-description-preview]').each(function() {
+                const $ta = $(this);
+                const max = parseInt($ta.data('geo-description-preview'), 10) || 160;
+                const $counter = $ta.siblings('.geo-char-counter').first();
+                const update = function() {
+                    const lines = $ta.val().split(/\r?\n/).map(function(l) { return l.trim(); }).filter(Boolean);
+                    const firstTwo = lines.slice(0, 2).join('. ');
+                    const len = firstTwo.length;
+                    self.updateCounter($ta, $counter, len, max, 'Description preview: ');
+                };
+                $ta.on('input keyup change', update);
+                update();
+            });
+            $('[data-geo-first-line-max]').each(function() {
+                const $ta = $(this);
+                const max = parseInt($ta.data('geo-first-line-max'), 10) || 160;
+                const $counter = $ta.siblings('.geo-char-counter').first();
+                const update = function() {
+                    const firstLine = ($ta.val().split(/\r?\n/)[0] || '').trim();
+                    const len = firstLine.length;
+                    self.updateCounter($ta, $counter, len, max, '1ª afirmação (description): ');
+                };
+                $ta.on('input keyup change', update);
+                update();
+            });
+            $('[data-geo-max-chars]').each(function() {
+                const $el = $(this);
+                const max = parseInt($el.data('geo-max-chars'), 10) || 0;
+                if (!max) return;
+                const $counter = $el.siblings('.geo-char-counter').first();
+                if (!$counter.length) return;
+                const update = function() {
+                    const len = ($el.val() || '').length;
+                    self.updateCounter($el, $counter, len, max, '');
+                };
+                $el.on('input keyup change', update);
+                if ($el.attr('maxlength')) $el.attr('maxlength', max);
+                update();
+            });
+        }
+    };
+
     $(window).on('load', function() {
+        GeoCharCounters.init();
+
         // Simulação de análise GEO no editor
         const analyzeGEO = function() {
             let content = '';
@@ -112,6 +181,14 @@
                 tips.push('Adicione uma "Legenda Multimodal" para ajudar IAs de visão (GPT-4o/Gemini).');
             }
 
+            // 12. Verificar Keywords (5pts)
+            const keywords = $('#geo_keywords').val();
+            if (keywords) {
+                score += 5;
+            } else {
+                tips.push('Adicione palavras-chave (Keywords) para ajudar no contexto semântico.');
+            }
+
             updateUI(score, tips, simplicityResults.score);
         };
 
@@ -206,7 +283,9 @@
                 "Fact-Sheet": $('#geo_fact_sheet').val(),
                 "Reviewed-By": $('#geo_reviewed_by').val(),
                 "Last-Fact-Checked": $('#geo_last_fact_checked').val(),
-                "Citations": $('#geo_citations').val()
+                "Citations": $('#geo_citations').val(),
+                "Keywords": $('#geo_keywords').val(),
+                "Article-Section": $('#geo_article_section').val()
             };
 
             let llmViewOutput = "=== METADATA EXTRACTED ===\n";
@@ -216,44 +295,38 @@
             llmViewOutput += "\n=== CONTENT TEXT EXTRACTED ===\n";
             llmViewOutput += cleanText;
 
-            // Inserir metadata/texto extraído
-            $('#geo-llm-content').text(llmViewOutput + "\n\n=== SEARCH SNIPPETS (preview) ===\n\nLoading search snippets...");
+            $('#geo-llm-content').text(llmViewOutput);
             $('#geo-llm-modal').fadeIn();
+        });
 
-            // Buscar snippets usando o REST API para o termo relevante (Entity ou título)
-            let searchTerm = $('#geo_primary_entity').val() || $('#title').val() || $('#geo_key_claims').val().split('\\n')[0] || '';
-            if ( searchTerm && searchTerm.trim().length > 0 ) {
-                const apiUrl = window.location.origin + '/wp-json/wp/v2/posts?search=' + encodeURIComponent(searchTerm) + '&per_page=5&_fields=title,link,excerpt';
-                fetch(apiUrl, { credentials: 'same-origin' })
-                    .then(resp => resp.json())
-                    .then(results => {
-                        let snippets = "\\n";
-                        if ( Array.isArray(results) && results.length > 0 ) {
-                            results.forEach(r => {
-                                const title = (r.title && r.title.rendered) ? r.title.rendered.replace(/<[^>]*>/g,'') : '';
-                                const url = r.link || '';
-                                const excerpt = (r.excerpt && r.excerpt.rendered) ? r.excerpt.rendered.replace(/<[^>]*>/g,'').trim() : '';
-                                snippets += `Title: ${title}\\nURL: ${url}\\nSnippet: ${excerpt}\\n\\n`;
-                            });
-                        } else {
-                            snippets += "No results found for: " + searchTerm + "\\n";
-                        }
-                        // Atualiza o conteúdo do modal substituindo o marcador de loading
-                        const current = $('#geo-llm-content').text();
-                        const updated = current.replace(/Loading search snippets\\.\\.\\./, snippets);
-                        $('#geo-llm-content').text(updated);
-                    })
-                    .catch(err => {
-                        const current = $('#geo-llm-content').text();
-                        const updated = current.replace(/Loading search snippets\\.\\.\\./, "\\nError fetching snippets.");
-                        $('#geo-llm-content').text(updated);
-                    });
-            } else {
-                // remover loading se não houver termo
-                const current = $('#geo-llm-content').text();
-                const updated = current.replace(/Loading search snippets\\.\\.\\./, "\\nNo search term provided.");
-                $('#geo-llm-content').text(updated);
+        // JSON-LD preview via AJAX
+        $(document).on('click', '#geo-schema-preview-btn', function() {
+            var postId = $('#post_ID').val() || $('input[name="post_ID"]').val() || '';
+            if (!postId) {
+                if (typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor')) {
+                    postId = wp.data.select('core/editor').getCurrentPostId();
+                }
             }
+            if (!postId) {
+                var $notice = $('<div class="notice notice-error inline" style="margin:10px 0;"><p>Post ainda não salvo. Salve o rascunho primeiro para visualizar o JSON-LD.</p></div>');
+                $('.geo-metabox-content').prepend($notice);
+                setTimeout(function() { $notice.fadeOut(); }, 5000);
+                return;
+            }
+
+            $.post(ajaxurl, { action: 'geo_optimizer_schema_preview', post_id: postId, security: (typeof GEO_ANALYZER !== 'undefined' ? GEO_ANALYZER.ajax_nonce : '') }, function(response) {
+                if (response.success && response.data) {
+                    var pretty = JSON.stringify(response.data, null, 2);
+                    $('#geo-llm-content').text(pretty);
+                    $('#geo-llm-modal').fadeIn();
+                } else {
+                    $('#geo-llm-content').text('Erro ao gerar o JSON-LD: ' + (response.data && response.data.message ? response.data.message : 'unknown'));
+                    $('#geo-llm-modal').fadeIn();
+                }
+            }).fail(function() {
+                $('#geo-llm-content').text('Erro de rede ao solicitar o JSON-LD.');
+                $('#geo-llm-modal').fadeIn();
+            });
         });
 
         $(document).on('click', '#close-geo-modal, #geo-llm-modal', function(e) {
@@ -261,10 +334,67 @@
             $('#geo-llm-modal').fadeOut();
         });
 
+        // Checklist "pronto para IA" (regras no PHP: GEO_Content_Checklist)
+        let lastChecklistHash = null;
+        const escapeHtml = function(str) {
+            return $('<div>').text(str == null ? '' : String(str)).html();
+        };
+        const getEditorContent = function() {
+            if (typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor') && wp.data.select('core/editor').getEditedPostContent) {
+                return wp.data.select('core/editor').getEditedPostContent();
+            }
+            return $('#content').val() || '';
+        };
+        const getPostId = function() {
+            let id = $('#post_ID').val() || $('input[name="post_ID"]').val() || '';
+            if (!id && typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor')) {
+                id = wp.data.select('core/editor').getCurrentPostId() || '';
+            }
+            return id;
+        };
+        const renderChecklist = function(data) {
+            const $c = $('#geo-checklist-container');
+            if (!$c.length || !data || !data.checks) return;
+            const color = data.passed === data.total ? '#1a7f37' : (data.passed >= 3 ? '#b26a00' : '#b32d2e');
+            let html = '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                '<strong>Checklist: pronto para IA</strong>' +
+                '<span style="font-weight:600; color:' + color + ';">' + data.passed + '/' + data.total + '</span></div>' +
+                '<ul style="margin:8px 0 0; padding:0; list-style:none;">';
+            data.checks.forEach(function(ch) {
+                const icon = ch.passed ? '✅' : '⚠️';
+                html += '<li style="margin:0 0 6px;"><span aria-hidden="true">' + icon + '</span> ' +
+                    '<strong>' + escapeHtml(ch.label) + '</strong>' +
+                    '<div style="font-size:12px; color:#555; margin-left:22px;">' + escapeHtml(ch.detail) +
+                    (ch.tip ? ' <em>' + escapeHtml(ch.tip) + '</em>' : '') + '</div></li>';
+            });
+            html += '</ul>';
+            $c.html(html);
+        };
+        const runChecklist = function() {
+            if (typeof GEO_ANALYZER === 'undefined' || !GEO_ANALYZER.checklist_nonce || typeof ajaxurl === 'undefined') return;
+            const content = getEditorContent();
+            const postId = getPostId();
+            let h = 5381;
+            for (let i = 0; i < content.length; i++) { h = ((h << 5) + h + content.charCodeAt(i)) | 0; }
+            const hash = postId + '|' + content.length + '|' + h;
+            if (hash === lastChecklistHash) return;
+            lastChecklistHash = hash;
+            $.post(ajaxurl, {
+                action: 'geo_optimizer_checklist',
+                security: GEO_ANALYZER.checklist_nonce,
+                post_id: postId,
+                content: content
+            }, function(response) {
+                if (response && response.success) renderChecklist(response.data);
+            });
+        };
+
         // Aguarda 1.5 segundos para o Gutenberg carregar e evitar o "flash" de score baixo
         setTimeout(function() {
             analyzeGEO();
+            runChecklist();
             setInterval(analyzeGEO, 5000);
+            setInterval(runChecklist, 6000);
         }, 1500);
     });
 

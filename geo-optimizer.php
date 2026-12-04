@@ -2,7 +2,7 @@
 /**
  * Plugin Name: GEO Optimizer
  * Description: Otimize seu site para a Era da IA (ChatGPT, Claude, Perplexity, Google SGE).
- * Version: 2.0.0
+ * Version: 2.2.0
  * Author: github.com/bg21
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,6 +14,26 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+// Requisitos mínimos: PHP 7.4 e WordPress 5.8
+if ( version_compare( PHP_VERSION, '7.4', '<' ) ) {
+    add_action( 'admin_notices', function() {
+        echo '<div class="notice notice-error"><p><strong>GEO Optimizer:</strong> ' .
+            esc_html__( 'Requer PHP 7.4 ou superior. Seu servidor usa', 'geo-optimizer' ) . ' PHP ' . esc_html( PHP_VERSION ) . '.</p></div>';
+    } );
+    return;
+}
+$wp_version_check = ( isset( $GLOBALS['wp_version'] ) && version_compare( $GLOBALS['wp_version'], '5.8', '<' ) );
+if ( $wp_version_check ) {
+    add_action( 'admin_notices', function() {
+        echo '<div class="notice notice-error"><p><strong>GEO Optimizer:</strong> ' .
+            esc_html__( 'Requer WordPress 5.8 ou superior.', 'geo-optimizer' ) . '</p></div>';
+    } );
+    return;
+}
+if ( ! defined( 'GEO_OPTIMIZER_FILE' ) ) {
+    define( 'GEO_OPTIMIZER_FILE', __FILE__ );
+}
+
 /**
  * Classe principal do Plugin
  */
@@ -22,7 +42,7 @@ class GEO_Optimizer {
     /**
      * Versão do plugin
      */
-    const VERSION = '2.0.0';
+    const VERSION = '2.2.0';
 
     public function __construct() {
         // Define constantes
@@ -49,16 +69,335 @@ class GEO_Optimizer {
             'sanitize_callback' => array( $this, 'sanitize_bots_control' ),
             'default'           => array(),
         ) );
-        // Opção para sameAs da Organization (uma URL por linha)
+
+        // IndexNow (chave gerada e preservada pelo sanitize)
+        register_setting( 'geo_optimizer_settings', GEO_IndexNow::OPTION, array(
+            'type'              => 'array',
+            'sanitize_callback' => array( 'GEO_IndexNow', 'sanitize_settings' ),
+            'default'           => array(),
+        ) );
+
+        // Organization sameAs (newline separated URLs)
         register_setting( 'geo_optimizer_settings', 'geo_org_same_as', array(
-            'sanitize_callback' => 'sanitize_textarea_field',
+            'sanitize_callback' => array( $this, 'sanitize_same_as' ),
             'default'           => '',
         ) );
-        // Opção para customizar o urlTemplate do SearchAction
+
+        // Organization extended data (founder/owner, logo, contact, etc.)
+        register_setting( 'geo_optimizer_settings', 'geo_org_data', array(
+            'type'              => 'array',
+            'sanitize_callback' => array( $this, 'sanitize_org_data' ),
+            'default'           => array(
+                'founder_name'   => '',
+                'founder_url'    => '',
+                'founder_same_as'=> '',
+                'logo'           => '',
+                'description'    => '',
+                'founding_date'  => '',
+                'email'          => '',
+                'telephone'      => '',
+                'legal_name'     => '',
+            ),
+        ) );
+
+        // Schema component toggles
+        register_setting( 'geo_optimizer_settings', 'geo_schema_toggles', array(
+            'type' => 'array',
+            'default' => array(
+                'organization' => '1',
+                'localbusiness'=> '0',
+                'website'      => '1',
+                'person'       => '1',
+                'webpage'      => '1',
+                'breadcrumbs'  => '1',
+                'faq'          => '1',
+                'citations'    => '1'
+            )
+        ) );
+
+        // Global LocalBusiness data
+        register_setting( 'geo_optimizer_settings', 'geo_local_business_data', array(
+            'type'              => 'array',
+            'sanitize_callback' => array( $this, 'sanitize_local_business_data' ),
+            'default'           => array(),
+        ) );
+
+        // Serviços oferecidos (Organization + LocalBusiness) — "Nome" ou "Nome|URL" por linha
+        register_setting( 'geo_optimizer_settings', 'geo_services', array(
+            'sanitize_callback' => array( $this, 'sanitize_services' ),
+            'default'           => '',
+        ) );
+
+        // Horário de funcionamento (LocalBusiness) — openingHoursSpecification
+        register_setting( 'geo_optimizer_settings', 'geo_local_opening_hours', array(
+            'sanitize_callback' => array( $this, 'sanitize_opening_hours' ),
+            'default'           => '',
+        ) );
+
+        // Área de atuação (Organization + LocalBusiness) — areaServed, um por linha
+        register_setting( 'geo_optimizer_settings', 'geo_area_served', array(
+            'sanitize_callback' => array( $this, 'sanitize_area_served' ),
+            'default'           => '',
+        ) );
+
+        // Speakable Config
+        register_setting( 'geo_optimizer_settings', 'geo_speakable_config', array(
+            'type' => 'array',
+            'sanitize_callback' => array( $this, 'sanitize_speakable_config' ),
+            'default' => array(
+                'h1'      => '.entry-title',
+                'faq'     => '.geo-ai-faq-question',
+                'summary' => '.geo-summary-text',
+                'custom'  => '.geo-summary-box'
+            )
+        ) );
+
+        // Search URL template
         register_setting( 'geo_optimizer_settings', 'geo_search_url_template', array(
-            'sanitize_callback' => 'sanitize_text_field',
+            'sanitize_callback' => array( $this, 'sanitize_search_template' ),
             'default'           => '/?s={search_term_string}',
         ) );
+        
+        // Enable IA Analytics (off by default)
+        register_setting( 'geo_optimizer_settings', 'geo_enable_analytics', array(
+            'sanitize_callback' => 'sanitize_text_field',
+            'default'           => '0',
+        ) );
+
+        // Internal Links Mapping (Services -> URLs)
+        register_setting( 'geo_optimizer_settings', 'geo_internal_links', array(
+            'type' => 'array',
+            'sanitize_callback' => array( $this, 'sanitize_internal_links' ),
+            'default' => array(
+                'Branding' => '',
+                'Social Media' => '',
+                'SEO' => '',
+                'Marketing Digital' => '',
+            )
+        ) );
+    }
+
+    /**
+     * Sanitiza o mapeamento de links internos
+     */
+    public function sanitize_internal_links( $input ) {
+        if ( ! is_array( $input ) ) {
+            return array();
+        }
+        $output = array();
+        foreach ( $input as $item ) {
+            // Formato pode ser: array('service' => 'Branding', 'url' => '/url') ou array('Branding' => '/url')
+            if ( isset( $item['service'] ) && isset( $item['url'] ) ) {
+                // Formato novo do formulário
+                $service_clean = trim( sanitize_text_field( $item['service'] ) );
+                $url_clean = ! empty( $item['url'] ) ? esc_url_raw( trim( $item['url'] ) ) : '';
+                if ( ! empty( $service_clean ) ) {
+                    $output[ $service_clean ] = $url_clean;
+                }
+            } elseif ( is_string( $item ) ) {
+                // Formato antigo (string direta)
+                $service_clean = sanitize_text_field( $item );
+                if ( ! empty( $service_clean ) ) {
+                    $output[ $service_clean ] = '';
+                }
+            }
+        }
+        // Remove entradas vazias
+        return array_filter( $output, function( $url, $service ) {
+            return ! empty( $service );
+        }, ARRAY_FILTER_USE_BOTH );
+    }
+
+    /**
+     * Sanitiza as configurações do SpeakableSpecification
+     */
+    public function sanitize_speakable_config( $input ) {
+        $output = array();
+        if ( is_array( $input ) ) {
+            foreach ( $input as $key => $value ) {
+                $output[ sanitize_key( $key ) ] = sanitize_textarea_field( $value );
+            }
+        }
+        return $output;
+    }
+
+    public function sanitize_same_as( $input ) {
+        if ( empty( $input ) ) {
+            return '';
+        }
+        // allow newline separated list or comma separated
+        $lines = preg_split( "/\r\n|\n|\r|,/", $input );
+        $out = array();
+        foreach ( $lines as $line ) {
+            $url = trim( $line );
+            if ( empty( $url ) ) {
+                continue;
+            }
+            if ( filter_var( $url, FILTER_VALIDATE_URL ) ) {
+                $out[] = esc_url_raw( $url );
+            }
+        }
+        return implode( "\n", $out );
+    }
+
+    /**
+     * Sanitiza os dados extendidos da Organization (founder, logo, contact, etc.)
+     */
+    public function sanitize_org_data( $input ) {
+        if ( ! is_array( $input ) ) {
+            return array();
+        }
+        $allowed = array( 'founder_name', 'founder_url', 'founder_same_as', 'logo', 'description', 'founding_date', 'email', 'telephone', 'legal_name' );
+        $output = array();
+        foreach ( $allowed as $key ) {
+            if ( ! isset( $input[ $key ] ) ) {
+                continue;
+            }
+            $val = $input[ $key ];
+            if ( in_array( $key, array( 'founder_url', 'logo' ), true ) ) {
+                $output[ $key ] = esc_url_raw( trim( $val ) );
+            } elseif ( 'founder_same_as' === $key ) {
+                $lines = preg_split( "/\r\n|\n|\r|,/", $val );
+                $urls = array();
+                foreach ( $lines as $line ) {
+                    $url = trim( $line );
+                    if ( ! empty( $url ) && filter_var( $url, FILTER_VALIDATE_URL ) ) {
+                        $urls[] = esc_url_raw( $url );
+                    }
+                }
+                $output[ $key ] = implode( "\n", $urls );
+            } else {
+                $output[ $key ] = sanitize_text_field( $val );
+            }
+        }
+        return wp_parse_args( $output, array(
+            'founder_name'   => '',
+            'founder_url'    => '',
+            'founder_same_as'=> '',
+            'logo'           => '',
+            'description'    => '',
+            'founding_date'  => '',
+            'email'          => '',
+            'telephone'      => '',
+            'legal_name'     => '',
+        ) );
+    }
+
+    /**
+     * Sanitiza os dados do LocalBusiness
+     */
+    public function sanitize_local_business_data( $input ) {
+        if ( ! is_array( $input ) ) {
+            return array();
+        }
+        $allowed = array( 'address', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'telephone', 'priceRange' );
+        $output = array();
+        foreach ( $allowed as $key ) {
+            if ( isset( $input[ $key ] ) ) {
+                $output[ $key ] = sanitize_text_field( $input[ $key ] );
+            }
+        }
+        if ( ! empty( $output['country'] ) && strlen( $output['country'] ) > 2 ) {
+            $output['country'] = substr( $output['country'], 0, 2 );
+        }
+        return $output;
+    }
+
+    /**
+     * Sanitiza horário de funcionamento (formato: "dia|abre|fecha" por linha)
+     */
+    public function sanitize_opening_hours( $input ) {
+        if ( empty( $input ) ) {
+            return '';
+        }
+        $lines = preg_split( "/\r\n|\n|\r/", $input );
+        $out   = array();
+        foreach ( $lines as $line ) {
+            $line = trim( $line );
+            if ( empty( $line ) ) {
+                continue;
+            }
+            $parts = array_map( 'trim', explode( '|', $line, 3 ) );
+            if ( count( $parts ) >= 3 && ! empty( $parts[0] ) && ! empty( $parts[1] ) && ! empty( $parts[2] ) ) {
+                $out[] = sanitize_text_field( $parts[0] ) . '|' . sanitize_text_field( $parts[1] ) . '|' . sanitize_text_field( $parts[2] );
+            }
+        }
+        return implode( "\n", $out );
+    }
+
+    /**
+     * Sanitiza a lista de serviços (uma por linha: "Nome" ou "Nome|URL")
+     */
+    public function sanitize_services( $input ) {
+        if ( empty( $input ) ) {
+            return '';
+        }
+        $lines = preg_split( "/\r\n|\n|\r/", $input );
+        $out = array();
+        foreach ( $lines as $line ) {
+            $line = trim( $line );
+            if ( empty( $line ) ) {
+                continue;
+            }
+            $parts = explode( '|', $line, 2 );
+            $name = trim( sanitize_text_field( $parts[0] ) );
+            $url  = isset( $parts[1] ) ? trim( $parts[1] ) : '';
+            if ( ! empty( $name ) ) {
+                if ( ! empty( $url ) ) {
+                    if ( ! preg_match( '/^https?:\/\//i', $url ) ) {
+                        $url = home_url( $url );
+                    }
+                    if ( filter_var( $url, FILTER_VALIDATE_URL ) ) {
+                        $out[] = $name . '|' . esc_url_raw( $url );
+                    } else {
+                        $out[] = $name;
+                    }
+                } else {
+                    $out[] = $name;
+                }
+            }
+        }
+        return implode( "\n", $out );
+    }
+
+    /**
+     * Sanitiza a lista de áreas de atuação (areaServed)
+     */
+    public function sanitize_area_served( $input ) {
+        if ( empty( $input ) ) {
+            return '';
+        }
+        $lines = preg_split( "/\r\n|\n|\r/", $input );
+        $out = array();
+        foreach ( $lines as $line ) {
+            $line = trim( sanitize_text_field( $line ) );
+            if ( ! empty( $line ) ) {
+                $out[] = $line;
+            }
+        }
+        return implode( "\n", $out );
+    }
+
+    /**
+     * Sanitiza o template de busca evitando duplicações e problemas com caracteres especiais.
+     */
+    public function sanitize_search_template( $input ) {
+        $input = trim( $input );
+        if ( empty( $input ) ) {
+            return '/?s={search_term_string}';
+        }
+        
+        // Decodifica para evitar que %7B vire um novo parâmetro na checagem
+        $decoded = urldecode($input);
+
+        if ( strpos( $decoded, '{search_term_string}' ) === false ) {
+            if ( strpos( $input, '?' ) === false ) {
+                $input = rtrim( $input, '/' ) . '/?s={search_term_string}';
+            } else {
+                $input .= '&s={search_term_string}';
+            }
+        }
+        return $input; // Retorna sem esc_url_raw para não quebrar os brackets {}
     }
 
     /**
@@ -67,11 +406,48 @@ class GEO_Optimizer {
     public function sanitize_bots_control( $input ) {
         $new_input = array();
         if ( is_array( $input ) ) {
+            $known = self::ai_bots();
             foreach ( $input as $key => $value ) {
-                $new_input[ sanitize_key( $key ) ] = sanitize_text_field( $value );
+                $key   = sanitize_key( $key );
+                $value = sanitize_text_field( $value );
+                if ( isset( $known[ $key ] ) && in_array( $value, array( 'allow', 'block' ), true ) ) {
+                    $new_input[ $key ] = $value;
+                }
             }
         }
         return $new_input;
+    }
+
+    /**
+     * Sanitiza os seletores para o SpeakableSpecification.
+     * Aceita array ou texto com quebras de linha/virgulas.
+     */
+    public function sanitize_speakable_selectors( $input ) {
+        if ( empty( $input ) ) {
+            return array( '.entry-title', '.geo-ai-faq-question', '.geo-summary-text', '.geo-summary-box' );
+        }
+
+        $selectors = array();
+        if ( is_array( $input ) ) {
+            $raw = $input;
+        } else {
+            $raw = preg_split( "/\r\n|\n|\r|,/", $input );
+        }
+
+        foreach ( $raw as $s ) {
+            $s = trim( $s );
+            if ( $s === '' ) continue;
+            // basic cleanup: remove surrounding quotes if present
+            $s = trim( $s, "'\" " );
+            $selectors[] = $s;
+        }
+
+        // Garantir array único e sem vazios
+        $selectors = array_values( array_filter( array_unique( $selectors ) ) );
+        if ( empty( $selectors ) ) {
+            return array( '.entry-title', '.geo-ai-faq-question', '.geo-summary-text', '.geo-summary-box' );
+        }
+        return $selectors;
     }
 
     /**
@@ -87,15 +463,21 @@ class GEO_Optimizer {
      * Carrega arquivos necessários
      */
     private function includes() {
-        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-schema.php';
+        // Carrega a classe de Schema (consolidada)
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-schema-clean.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-lang.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-faq-parser.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-content-checklist.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-indexnow.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-metaboxes.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-blocks.php';
-        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-shortcodes.php';
-        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-tinymce.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-expert-profile.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-llms-txt.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-bot-analytics.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-markdown.php';
+        // Shortcodes and TinyMCE integration for Classic Editor
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-shortcodes.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-tinymce.php';
     }
 
     /**
@@ -104,20 +486,34 @@ class GEO_Optimizer {
     private function init_components() {
         new GEO_Schema();
         new GEO_Metaboxes();
+        if ( is_admin() ) {
+            new GEO_Content_Checklist();
+        }
         new GEO_Blocks();
-        new GEO_Shortcodes();
-        new GEO_Tinymce();
         new GEO_Expert_Profile();
         new GEO_LLMS_Txt();
-        new GEO_Bot_Analytics();
+        new GEO_IndexNow();
+        // Instancia o módulo de IA Analytics apenas se habilitado nas opções
+        if ( '1' === get_option( 'geo_enable_analytics', '0' ) ) {
+            new GEO_Bot_Analytics();
+        }
+        // Compatibilidade com Classic Editor: shortcodes e botão TinyMCE
+        if ( class_exists( 'GEO_Shortcodes' ) ) {
+            new GEO_Shortcodes();
+        }
+        if ( class_exists( 'GEO_Tinymce' ) ) {
+            new GEO_Tinymce();
+        }
     }
 
     /**
      * Inicializa os ganchos (hooks) do WordPress
      */
     private function init_hooks() {
-        // Injetar metadados de GEO no <head> do site
-        add_action( 'wp_head', array( $this, 'inject_geo_metadata' ) );
+        add_action( 'init', function () {
+            load_plugin_textdomain( 'geo-optimizer', false, dirname( plugin_basename( GEO_OPTIMIZER_FILE ) ) . '/languages' );
+        } );
+
 
         // Adicionar o menu no Painel Administrativo
         add_action( 'admin_menu', array( $this, 'create_admin_menu' ) );
@@ -127,6 +523,44 @@ class GEO_Optimizer {
 
         // Gerenciar Robots.txt para IAs
         add_filter( 'robots_txt', array( $this, 'manage_ai_robots' ), 100, 2 );
+
+        // Download da documentação (antes de qualquer output no admin)
+        add_action( 'admin_init', array( $this, 'maybe_serve_doc_download' ) );
+    }
+
+    /**
+     * Serve o arquivo de documentação para download (Doc.pdf ou doc.txt).
+     * Roda em admin_init para não enviar HTML antes do PDF.
+     */
+    public function maybe_serve_doc_download() {
+        if ( ! isset( $_GET['page'] ) || $_GET['page'] !== 'geo-optimizer' || ! isset( $_GET['geo_download_doc'] ) ) {
+            return;
+        }
+        if ( ! current_user_can( 'manage_options' ) ) {
+            return;
+        }
+        $pdf_file = GEO_OPTIMIZER_PATH . 'Doc.pdf';
+        $txt_file = GEO_OPTIMIZER_PATH . 'doc.txt';
+        if ( file_exists( $pdf_file ) ) {
+            header( 'Content-Type: application/pdf' );
+            header( 'Content-Disposition: attachment; filename="Doc.pdf"' );
+            header( 'Content-Length: ' . filesize( $pdf_file ) );
+            header( 'Cache-Control: no-store, no-cache, must-revalidate' );
+            header( 'Pragma: no-cache' );
+            header( 'Content-Description: File Transfer' );
+            readfile( $pdf_file );
+            exit;
+        }
+        if ( file_exists( $txt_file ) ) {
+            header( 'Content-Type: text/plain; charset=utf-8' );
+            header( 'Content-Disposition: attachment; filename="geo-optimizer-documentacao.txt"' );
+            header( 'Content-Length: ' . filesize( $txt_file ) );
+            header( 'Cache-Control: no-store, no-cache, must-revalidate' );
+            header( 'Pragma: no-cache' );
+            header( 'Content-Description: File Transfer' );
+            readfile( $txt_file );
+            exit;
+        }
     }
 
     /**
@@ -134,41 +568,53 @@ class GEO_Optimizer {
      */
     public function manage_ai_robots( $output, $public ) {
         $bots_control = get_option( 'geo_bots_control', array() );
-        
-        if ( empty( $bots_control ) ) {
+
+        // Site oculto aos buscadores (robots.txt já bloqueia tudo): nada a acrescentar.
+        if ( empty( $bots_control ) || ! $public ) {
             return $output;
         }
 
-        $rules = "\n# GEO Optimizer: AI Bots Control\n";
-        
-        $bots = array(
-            'gptbot' => 'GPTBot',
-            'ccbot'  => 'CCBot',
-            'perplexity' => 'PerplexityBot',
-            'google_extended' => 'Google-Extended'
-        );
+        $rules = "
+# GEO Optimizer: AI Bots Control
+";
+        $count = 0;
 
-        foreach ( $bots as $key => $ua ) {
-            if ( isset( $bots_control[$key] ) && 'block' === $bots_control[$key] ) {
-                $rules .= "User-agent: $ua\nDisallow: /\n";
+        foreach ( self::ai_bots() as $key => $ua ) {
+            if ( empty( $bots_control[ $key ] ) ) {
+                continue;
+            }
+            if ( 'block' === $bots_control[ $key ] ) {
+                $rules .= "User-agent: {$ua}
+Disallow: /
+
+";
+                $count++;
+            } elseif ( 'allow' === $bots_control[ $key ] ) {
+                $rules .= "User-agent: {$ua}
+Allow: /
+
+";
+                $count++;
             }
         }
 
-        return $output . $rules;
+        return $count ? $output . $rules : $output;
     }
 
     /**
-     * Injeta tags específicas que ajudam IAs a entenderem o contexto e autoridade
+     * Robôs de IA gerenciáveis: chave da opção => User-agent no robots.txt.
      */
-    public function inject_geo_metadata() {
-        if ( is_singular() ) {
-            $locale = str_replace( '_', '-', get_locale() );
-            echo "\n<!-- GEO Optimizer: Metadata for Generative Engines -->\n";
-            echo '<meta name="ai-optimized" content="true">' . "\n";
-            echo '<meta name="ai-content-language" content="' . esc_attr( $locale ) . '">' . "\n";
-            
-            echo "<!-- Fim GEO Optimizer -->\n\n";
-        }
+    public static function ai_bots() {
+        return array(
+            'gptbot'            => 'GPTBot',
+            'oai_searchbot'     => 'OAI-SearchBot',
+            'chatgpt_user'      => 'ChatGPT-User',
+            'claudebot'         => 'ClaudeBot',
+            'perplexity'        => 'PerplexityBot',
+            'google_extended'   => 'Google-Extended',
+            'applebot_extended' => 'Applebot-Extended',
+            'ccbot'             => 'CCBot',
+        );
     }
 
     /**
@@ -191,27 +637,41 @@ class GEO_Optimizer {
      */
     public function render_admin_page() {
         $bots_control = get_option( 'geo_bots_control', array() );
+        $enable_analytics = get_option( 'geo_enable_analytics', '0' );
         ?>
         <div class="wrap">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <div style="margin-bottom: 20px;">
                 <h1 style="margin: 0;"><?php esc_html_e( 'GEO Optimizer - Configurações', 'geo-optimizer' ); ?></h1>
                 <div style="background: #fff; padding: 10px 15px; border-radius: 8px; border: 1px solid #ccd0d4; box-shadow: 0 1px 1px rgba(0,0,0,.04);">
                     <span style="font-weight: 600; color: #1d2327;">🚀 <?php esc_html_e( 'Desenvolvido por:', 'geo-optimizer' ); ?></span> 
                     <a href="https://github.com/bg21" target="_blank" style="text-decoration: none; font-weight: bold; color: #2271b1;">Juliana Costa</a>
                 </div>
             </div>
+
+            <style>
+                .tab-content { display: none; margin-top: 20px; }
+                .tab-content.active { display: block !important; }
+                .nav-tab-wrapper { margin-bottom: 20px; border-bottom: 1px solid #ccc; padding-bottom: 0; }
+                .nav-tab { cursor: pointer; margin-bottom: -1px; }
+                .geo-config-table th { width: 200px; }
+            </style>
             
             <form method="post" action="options.php">
                 <?php settings_fields( 'geo_optimizer_settings' ); ?>
                 
                 <div class="nav-tab-wrapper">
                     <a href="#tab-status" class="nav-tab nav-tab-active"><?php esc_html_e( 'Status', 'geo-optimizer' ); ?></a>
-                    <a href="#tab-analytics" class="nav-tab"><?php esc_html_e( 'IA Analytics', 'geo-optimizer' ); ?></a>
-                    <a href="#tab-auditoria" class="nav-tab"><?php esc_html_e( 'Auditoria GEO', 'geo-optimizer' ); ?></a>
+                    <?php if ( '1' === $enable_analytics ) : ?>
+                        <a href="#tab-analytics" class="nav-tab"><?php esc_html_e( 'IA Analytics', 'geo-optimizer' ); ?></a>
+                    <?php endif; ?>
+                    
                     <a href="#tab-robots" class="nav-tab"><?php esc_html_e( 'Controle de Robôs', 'geo-optimizer' ); ?></a>
+                    <a href="#tab-indexnow" class="nav-tab"><?php esc_html_e( 'IndexNow', 'geo-optimizer' ); ?></a>
+                    <a href="#tab-site" class="nav-tab"><?php esc_html_e( 'Site & Schema', 'geo-optimizer' ); ?></a>
+                    <a href="#tab-documentacao" class="nav-tab"><?php esc_html_e( 'Documentação', 'geo-optimizer' ); ?></a>
                 </div>
 
-                <div id="tab-status" class="tab-content" style="margin-top:20px;">
+                <div id="tab-status" class="tab-content active" style="display: block;">
                     <div class="notice notice-info">
                         <p><?php esc_html_e( 'O GEO (Generative Engine Optimization) foca em tornar seu conteúdo a fonte preferida para IAs.', 'geo-optimizer' ); ?></p>
                     </div>
@@ -226,20 +686,21 @@ class GEO_Optimizer {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr>
+                            <!-- <tr>
                                 <td><strong>llms.txt</strong></td>
                                 <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
-                                <td><?php esc_html_e( 'Sitemap otimizado para crawlers de IA em /llms.txt.', 'geo-optimizer' ); ?></td>
-                            </tr>
+                                <td><?php esc_html_e( 'Sumário e export em texto em /llms.txt e /llms-full.txt para crawlers de IA.', 'geo-optimizer' ); ?></td>
+                            </tr> -->
                             <tr class="alternate">
                                 <td><strong>AI Bot Analytics</strong></td>
-                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td>
+                                    <?php if ( '1' === $enable_analytics ) : ?>
+                                        <span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span>
+                                    <?php else : ?>
+                                        <span style="color: #999;">— <?php esc_html_e( 'Desativado', 'geo-optimizer' ); ?></span>
+                                    <?php endif; ?>
+                                </td>
                                 <td><?php esc_html_e( 'Monitoramento em tempo real de acessos de modelos de IA.', 'geo-optimizer' ); ?></td>
-                            </tr>
-                            <tr>
-                                <td><strong>GEO Meta Tags</strong></td>
-                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
-                                <td><?php esc_html_e( 'Sinaliza para crawlers que o conteúdo está otimizado para IA.', 'geo-optimizer' ); ?></td>
                             </tr>
                             <tr class="alternate">
                                 <td><strong>AI Fact-Sheet</strong></td>
@@ -251,20 +712,56 @@ class GEO_Optimizer {
                                 <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
                                 <td><?php esc_html_e( 'JSON-LD estruturado em @graph para máxima autoridade (E-E-A-T).', 'geo-optimizer' ); ?></td>
                             </tr>
+                            <tr class="alternate">
+                                <td><strong>FAQPage</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Schema FAQPage a partir de blocos/shortcodes de FAQ; primeira camada e links internos automáticos.', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Speakable</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'SpeakableSpecification no JSON-LD para assistentes de voz (Google Assistant, Alexa).', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr class="alternate">
+                                <td><strong>Person (E-E-A-T)</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Schema Person do autor com jobTitle, sameAs (LinkedIn etc.) e knowsAbout (especialidades).', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Citações</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Citation no Article e blocos/shortcodes de fontes para autoridade.', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr class="alternate">
+                                <td><strong>BreadcrumbList</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Schema BreadcrumbList (Home + página atual) no JSON-LD.', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Blocos / Shortcodes GEO</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Resumo, FAQ, Citação, Fontes e Tabela de comparação (Gutenberg + Classic Editor).', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr class="alternate">
+                                <td><strong>Links internos em FAQ</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Substituição automática de serviços (ex.: Branding) por links nas respostas de FAQ.', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Controle de robôs de IA</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Configuração de robots.txt para GPTBot, PerplexityBot, Google-Extended, CCBot.', 'geo-optimizer' ); ?></td>
+                            </tr>
+                            <tr class="alternate">
+                                <td><strong>Integração Yoast SEO</strong></td>
+                                <td><span style="color: green;">✔ <?php esc_html_e( 'Ativo', 'geo-optimizer' ); ?></span></td>
+                                <td><?php esc_html_e( 'Enriquecimento do gráfico de schema do Yoast com dados GEO quando o Yoast está ativo.', 'geo-optimizer' ); ?></td>
+                            </tr>
                         </tbody>
                     </table>
-                    <p style="margin-top:20px;">
-                        <label for="geo_org_same_as"><strong><?php esc_html_e( 'Organization sameAs (uma URL por linha):', 'geo-optimizer' ); ?></strong></label><br>
-                        <span class="description"><?php esc_html_e( 'Cole URLs de perfis oficiais (LinkedIn, Wikipedia, Twitter) — uma por linha. Usado para aumentar EEAT.', 'geo-optimizer' ); ?></span>
-                        <textarea id="geo_org_same_as" name="geo_org_same_as" rows="3" style="width:100%; margin-top:10px;"><?php echo esc_textarea( get_option( 'geo_org_same_as', '' ) ); ?></textarea>
-                    </p>
-                    <p style="margin-top:10px;">
-                        <label for="geo_search_url_template"><strong><?php esc_html_e( 'Search URL Template:', 'geo-optimizer' ); ?></strong></label><br>
-                        <span class="description"><?php esc_html_e( 'Template usado no SearchAction (use {search_term_string} como placeholder). Exemplos: /?s={search_term_string} ou /search/{search_term_string}/', 'geo-optimizer' ); ?></span>
-                        <input type="text" id="geo_search_url_template" name="geo_search_url_template" value="<?php echo esc_attr( get_option( 'geo_search_url_template', '/?s={search_term_string}' ) ); ?>" style="width:100%; margin-top:8px;">
-                    </p>
                 </div>
 
+                <?php if ( '1' === $enable_analytics ) : ?>
                 <div id="tab-analytics" class="tab-content" style="display:none; margin-top:20px;">
                     <h2><?php esc_html_e( 'IA Analytics - Acessos Recentes', 'geo-optimizer' ); ?></h2>
                     <p><?php esc_html_e( 'Veja quais modelos de IA estão visitando seu site agora.', 'geo-optimizer' ); ?></p>
@@ -301,72 +798,16 @@ class GEO_Optimizer {
                         </tbody>
                     </table>
                 </div>
+                <?php endif; ?>
 
-                <div id="tab-auditoria" class="tab-content" style="display:none; margin-top:20px;">
-                    <h2><?php esc_html_e( 'Auditoria de Saúde GEO', 'geo-optimizer' ); ?></h2>
-                    <p><?php esc_html_e( 'Verifique o nível de prontidão para IA de cada conteúdo do seu site.', 'geo-optimizer' ); ?></p>
-                    
-                    <table class="widefat fixed striped">
-                        <thead>
-                            <tr>
-                                <th><?php esc_html_e( 'Título', 'geo-optimizer' ); ?></th>
-                                <th><?php esc_html_e( 'Tipo', 'geo-optimizer' ); ?></th>
-                                <th><?php esc_html_e( 'Score GEO', 'geo-optimizer' ); ?></th>
-                                <th><?php esc_html_e( 'Prontidão IA', 'geo-optimizer' ); ?></th>
-                                <th><?php esc_html_e( 'Ações', 'geo-optimizer' ); ?></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php
-                            $query = new WP_Query( array(
-                                'post_type'      => array( 'post', 'page' ),
-                                'posts_per_page' => 20,
-                                'post_status'    => 'publish'
-                            ) );
-
-                            if ( $query->have_posts() ) :
-                                while ( $query->have_posts() ) : $query->the_post();
-                                    $score_meta = get_post_meta( get_the_ID(), '_geo_score', true );
-                                    
-                                    // Se o score não existir no meta (post antigo), calcula na hora
-                                    if ( '' === $score_meta ) {
-                                        $score_data = $this->calculate_php_geo_score( get_the_ID() );
-                                        $score = $score_data['score'];
-                                    } else {
-                                        $score = (int) $score_meta;
-                                    }
-
-                                    $color = $score > 70 ? '#46b450' : ( $score > 40 ? '#ffb900' : '#dc3232' );
-                                    $label = $score > 70 ? esc_html__( 'Excelente', 'geo-optimizer' ) : ( $score > 40 ? esc_html__( 'Melhorável', 'geo-optimizer' ) : esc_html__( 'Crítico', 'geo-optimizer' ) );
-                                    ?>
-                                    <tr>
-                                        <td><strong><?php echo esc_html( get_the_title() ); ?></strong></td>
-                                        <td><?php echo get_post_type() === 'post' ? esc_html__( 'Post', 'geo-optimizer' ) : esc_html__( 'Página', 'geo-optimizer' ); ?></td>
-                                        <td>
-                                            <div style="background:#eee; width:100px; height:10px; border-radius:5px; display:inline-block; margin-right:5px;">
-                                                <div style="background:<?php echo esc_attr( $color ); ?>; width:<?php echo esc_attr( $score ); ?>%; height:10px; border-radius:5px;"></div>
-                                            </div>
-                                            <strong><?php echo esc_html( $score ); ?>/100</strong>
-                                        </td>
-                                        <td><span style="color:<?php echo esc_attr( $color ); ?>; font-weight:bold;"><?php echo esc_html( $label ); ?></span></td>
-                                        <td><a href="<?php echo esc_url( get_edit_post_link() ); ?>" class="button button-small"><?php esc_html_e( 'Otimizar', 'geo-optimizer' ); ?></a></td>
-                                    </tr>
-                                    <?php
-                                endwhile;
-                                wp_reset_postdata();
-                            else :
-                                ?>
-                                <tr><td colspan="5"><?php esc_html_e( 'Nenhum conteúdo encontrado.', 'geo-optimizer' ); ?></td></tr>
-                                <?php
-                            endif;
-                            ?>
-                        </tbody>
-                    </table>
-                </div>
+               
 
                 <div id="tab-robots" class="tab-content" style="display:none; margin-top:20px;">
                     <h2><?php esc_html_e( 'Gestão de Crawlers de IA', 'geo-optimizer' ); ?></h2>
                     <p><?php esc_html_e( 'Escolha quais robôs podem acessar seu conteúdo para treinamento ou citações.', 'geo-optimizer' ); ?></p>
+                    <?php if ( file_exists( ABSPATH . 'robots.txt' ) ) : ?>
+                        <div class="notice notice-warning inline"><p><?php esc_html_e( 'Existe um arquivo robots.txt físico na raiz do site. Enquanto ele existir, o WordPress não gera o robots.txt virtual e estas regras não serão aplicadas. Apague o arquivo ou copie as regras para ele.', 'geo-optimizer' ); ?></p></div>
+                    <?php endif; ?>
                     
                     <table class="form-table">
                         <tr>
@@ -417,7 +858,357 @@ class GEO_Optimizer {
                                 </p>
                             </td>
                         </tr>
+                        <?php
+                        $extra_bots = array(
+                            'oai_searchbot'     => array( 'OAI-SearchBot (ChatGPT Search)', __( 'Rastreador de busca do ChatGPT. Permitir ajuda a aparecer nas respostas do ChatGPT Search.', 'geo-optimizer' ) ),
+                            'chatgpt_user'      => array( 'ChatGPT-User', __( 'Acessos feitos quando um usuário pede ao ChatGPT para abrir uma página.', 'geo-optimizer' ) ),
+                            'claudebot'         => array( 'ClaudeBot (Anthropic)', __( 'Rastreador da Anthropic (Claude).', 'geo-optimizer' ) ),
+                            'applebot_extended' => array( 'Applebot-Extended (Apple)', __( 'Controla o uso do conteúdo para treinar os modelos de IA da Apple.', 'geo-optimizer' ) ),
+                        );
+                        foreach ( $extra_bots as $bot_key => $bot_info ) :
+                            $current = isset( $bots_control[ $bot_key ] ) ? $bots_control[ $bot_key ] : '';
+                            ?>
+                        <tr>
+                            <th><?php echo esc_html( $bot_info[0] ); ?></th>
+                            <td>
+                                <select name="geo_bots_control[<?php echo esc_attr( $bot_key ); ?>]">
+                                    <option value="" <?php selected( $current, '' ); ?>><?php esc_html_e( 'Não alterar (padrão do robots.txt)', 'geo-optimizer' ); ?></option>
+                                    <option value="allow" <?php selected( $current, 'allow' ); ?>><?php esc_html_e( 'Permitir', 'geo-optimizer' ); ?></option>
+                                    <option value="block" <?php selected( $current, 'block' ); ?>><?php esc_html_e( 'Bloquear', 'geo-optimizer' ); ?></option>
+                                </select>
+                                <p class="description"><?php echo esc_html( $bot_info[1] ); ?></p>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
                     </table>
+                </div>
+
+                <div id="tab-indexnow" class="tab-content" style="display:none; margin-top:20px;">
+                    <h2><?php esc_html_e( 'IndexNow', 'geo-optimizer' ); ?></h2>
+                    <p><?php esc_html_e( 'Avisa Bing, Yandex e outros buscadores participantes assim que uma página é publicada, atualizada ou despublicada. O Google não participa do IndexNow: para ele, mantenha o sitemap.', 'geo-optimizer' ); ?></p>
+                    <?php
+                    $inx     = GEO_IndexNow::settings();
+                    $inx_log = GEO_IndexNow::get_log();
+                    ?>
+                    <?php if ( ! GEO_IndexNow::is_reachable_site() ) : ?>
+                        <div class="notice notice-warning inline"><p><?php esc_html_e( 'O endereço atual do site não é público (ambiente local). Os envios serão ignorados até o site estar em um domínio acessível pela internet.', 'geo-optimizer' ); ?></p></div>
+                    <?php endif; ?>
+                    <table class="form-table">
+                        <tr>
+                            <th><?php esc_html_e( 'Ativar IndexNow', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <input type="hidden" name="<?php echo esc_attr( GEO_IndexNow::OPTION ); ?>[_present]" value="1">
+                                <label>
+                                    <input type="checkbox" name="<?php echo esc_attr( GEO_IndexNow::OPTION ); ?>[enabled]" value="1" <?php checked( $inx['enabled'], '1' ); ?>>
+                                    <?php esc_html_e( 'Enviar URLs automaticamente ao publicar, atualizar ou remover conteúdo', 'geo-optimizer' ); ?>
+                                </label>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Arquivo da chave', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <?php if ( $inx['key'] ) : ?>
+                                    <a href="<?php echo esc_url( GEO_IndexNow::key_url() ); ?>" target="_blank" rel="noopener"><code><?php echo esc_html( GEO_IndexNow::key_url() ); ?></code></a>
+                                    <p class="description"><?php esc_html_e( 'Este endereço precisa abrir no navegador mostrando a chave. É assim que os buscadores confirmam que o site é seu.', 'geo-optimizer' ); ?></p>
+                                    <p><a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=geo_indexnow_regen' ), 'geo_indexnow_regen' ) ); ?>"><?php esc_html_e( 'Gerar nova chave', 'geo-optimizer' ); ?></a></p>
+                                <?php else : ?>
+                                    <p class="description"><?php esc_html_e( 'A chave é criada ao salvar com o IndexNow ativado.', 'geo-optimizer' ); ?></p>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php if ( GEO_IndexNow::is_enabled() ) : ?>
+                        <tr>
+                            <th><?php esc_html_e( 'Teste', 'geo-optimizer' ); ?></th>
+                            <td><a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=geo_indexnow_ping' ), 'geo_indexnow_ping' ) ); ?>"><?php esc_html_e( 'Enviar a página inicial agora', 'geo-optimizer' ); ?></a></td>
+                        </tr>
+                        <?php endif; ?>
+                    </table>
+
+                    <h3><?php esc_html_e( 'Últimos envios', 'geo-optimizer' ); ?></h3>
+                    <?php if ( empty( $inx_log ) ) : ?>
+                        <p class="description"><?php esc_html_e( 'Nenhum envio registrado ainda.', 'geo-optimizer' ); ?></p>
+                    <?php else : ?>
+                        <table class="widefat striped" style="max-width:900px;">
+                            <thead><tr>
+                                <th><?php esc_html_e( 'Data', 'geo-optimizer' ); ?></th>
+                                <th><?php esc_html_e( 'URL', 'geo-optimizer' ); ?></th>
+                                <th><?php esc_html_e( 'HTTP', 'geo-optimizer' ); ?></th>
+                                <th><?php esc_html_e( 'Resultado', 'geo-optimizer' ); ?></th>
+                            </tr></thead>
+                            <tbody>
+                            <?php foreach ( array_slice( $inx_log, 0, 20 ) as $entry ) : ?>
+                                <tr>
+                                    <td><?php echo esc_html( $entry['time'] ); ?></td>
+                                    <td><?php echo esc_html( $entry['url'] ); ?><?php echo ( $entry['count'] > 1 ) ? ' +' . (int) ( $entry['count'] - 1 ) : ''; ?></td>
+                                    <td><?php echo $entry['code'] ? (int) $entry['code'] : '—'; ?></td>
+                                    <td><?php echo esc_html( $entry['message'] ); ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                        <p><a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=geo_indexnow_clear' ), 'geo_indexnow_clear' ) ); ?>"><?php esc_html_e( 'Limpar registro', 'geo-optimizer' ); ?></a></p>
+                    <?php endif; ?>
+                </div>
+
+                <div id="tab-site" class="tab-content" style="display:none; margin-top:20px;">
+                    <h2><?php esc_html_e( 'Site & Schema', 'geo-optimizer' ); ?></h2>
+                    <p><?php esc_html_e( 'Configurações para organização, logo e mecanismo de busca (usado no JSON-LD).', 'geo-optimizer' ); ?></p>
+
+                    <?php
+                    $org_same_as = get_option( 'geo_org_same_as', '' );
+                    $search_template = get_option( 'geo_search_url_template', '/?s={search_term_string}' );
+                    $local_data = get_option( 'geo_local_business_data', array() );
+                    $toggles = get_option( 'geo_schema_toggles', array(
+                        'organization' => '1',
+                        'localbusiness'=> '0',
+                        'website'      => '1',
+                        'person'       => '1',
+                        'webpage'      => '1',
+                        'breadcrumbs'  => '1',
+                        'faq'          => '1',
+                        'citations'    => '1'
+                    ) );
+                    ?>
+
+                    <table class="form-table">
+                        <tr>
+                            <th scope="row"><?php esc_html_e( 'Componentes JSON-LD', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <fieldset>
+                                    <label><input type="checkbox" name="geo_schema_toggles[organization]" value="1" <?php checked( $toggles['organization'] ?? '0', '1' ); ?>> <?php esc_html_e( 'Organization (Marca)', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[localbusiness]" value="1" <?php checked( $toggles['localbusiness'] ?? '0', '1' ); ?>> <?php esc_html_e( 'LocalBusiness (Negócio Local)', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[website]" value="1" <?php checked( $toggles['website'] ?? '0', '1' ); ?>> <?php esc_html_e( 'WebSite (Busca)', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[person]" value="1" <?php checked( $toggles['person'] ?? '0', '1' ); ?>> <?php esc_html_e( 'Person (Autor/E-E-A-T)', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[webpage]" value="1" <?php checked( $toggles['webpage'] ?? '0', '1' ); ?>> <?php esc_html_e( 'WebPage / Article (Conteúdo)', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[breadcrumbs]" value="1" <?php checked( $toggles['breadcrumbs'] ?? '0', '1' ); ?>> <?php esc_html_e( 'BreadcrumbList', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[faq]" value="1" <?php checked( $toggles['faq'] ?? '0', '1' ); ?>> <?php esc_html_e( 'FAQPage (Auto-detect)', 'geo-optimizer' ); ?></label><br>
+                                    <label><input type="checkbox" name="geo_schema_toggles[citations]" value="1" <?php checked( $toggles['citations'] ?? '0', '1' ); ?>> <?php esc_html_e( 'Citations (Fontes)', 'geo-optimizer' ); ?></label>
+                                </fieldset>
+                                <p class="description"><?php esc_html_e( 'Escolha quais blocos de dados o plugin deve tentar injetar.', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr class="localbusiness-fields" style="<?php echo (isset($toggles['localbusiness']) && $toggles['localbusiness'] == '1') ? '' : 'display:none;'; ?>">
+                            <th scope="row"><?php esc_html_e( 'Dados do Negócio Local', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <label><?php esc_html_e( 'Endereço:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[address]" value="<?php echo esc_attr($local_data['address'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Cidade:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[city]" value="<?php echo esc_attr($local_data['city'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Estado/Região:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[region]" value="<?php echo esc_attr($local_data['region'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'CEP:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[postcode]" value="<?php echo esc_attr($local_data['postcode'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'País (ISO):', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[country]" value="<?php echo esc_attr($local_data['country'] ?? 'BR'); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Latitude:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[lat]" value="<?php echo esc_attr($local_data['lat'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Longitude:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[lng]" value="<?php echo esc_attr($local_data['lng'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Telefone:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[telephone]" value="<?php echo esc_attr($local_data['telephone'] ?? ''); ?>" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Faixa de Preço:', 'geo-optimizer' ); ?></label><br>
+                                <input type="text" name="geo_local_business_data[priceRange]" value="<?php echo esc_attr($local_data['priceRange'] ?? ''); ?>" placeholder="$$" style="width:100%;"><br>
+                                <label><?php esc_html_e( 'Horário de funcionamento:', 'geo-optimizer' ); ?></label><br>
+                                <?php $opening_hours = get_option( 'geo_local_opening_hours', '' ); ?>
+                                <textarea name="geo_local_opening_hours" rows="4" style="width:100%;" placeholder="Monday,Tuesday,Wednesday,Thursday,Friday|09:00|18:00&#10;Saturday|10:00|14:00"><?php echo esc_textarea( $opening_hours ); ?></textarea>
+                                <p class="description"><?php esc_html_e( 'Formato: dia|abre|fecha por linha. Ex: Monday-Friday|09:00|18:00 ou Saturday|10:00|14:00. Vai para openingHoursSpecification no schema.', 'geo-optimizer' ); ?></p>
+                                <p class="description"><?php esc_html_e( 'Estes dados serão usados globalmente se o componente LocalBusiness estiver ativo.', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Organization sameAs (URLs)', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <textarea name="geo_org_same_as" rows="4" cols="50" style="width:100%;"><?php echo esc_textarea( $org_same_as ); ?></textarea>
+                                <p class="description"><?php esc_html_e( 'Uma URL por linha (LinkedIn, Wikipedia, Twitter). Aparecerá em Organization.sameAs no JSON-LD.', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Dados da Organization (logo, dono, contato)', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <?php
+                                $org_data = get_option( 'geo_org_data', array() );
+                                $org_data = wp_parse_args( $org_data, array(
+                                    'founder_name'   => '',
+                                    'founder_url'    => '',
+                                    'founder_same_as'=> '',
+                                    'logo'           => '',
+                                    'description'    => '',
+                                    'founding_date'  => '',
+                                    'email'          => '',
+                                    'telephone'      => '',
+                                    'legal_name'     => '',
+                                ) );
+                                ?>
+                                <p class="description" style="margin-bottom: 15px;"><?php esc_html_e( 'O dono/fundador é usado como autor em páginas. Em posts, o autor do post é usado. Logo pode ser deixado em branco para usar o ícone do site (Aparência → Personalizar).', 'geo-optimizer' ); ?></p>
+                                <table class="form-table" style="margin:0; width:auto;">
+                                    <tr>
+                                        <th scope="row" style="width:180px;"><?php esc_html_e( 'Dono/Fundador (para páginas)', 'geo-optimizer' ); ?></th>
+                                        <td>
+                                            <input type="text" name="geo_org_data[founder_name]" value="<?php echo esc_attr( $org_data['founder_name'] ); ?>" placeholder="<?php esc_attr_e( 'Nome do dono', 'geo-optimizer' ); ?>" style="width:100%;">
+                                            <input type="url" name="geo_org_data[founder_url]" value="<?php echo esc_attr( $org_data['founder_url'] ); ?>" placeholder="<?php esc_attr_e( 'URL (LinkedIn, site)', 'geo-optimizer' ); ?>" style="width:100%; margin-top:5px;">
+                                            <textarea name="geo_org_data[founder_same_as]" rows="2" style="width:100%; margin-top:5px;" placeholder="<?php esc_attr_e( 'Outras URLs (uma por linha)', 'geo-optimizer' ); ?>"><?php echo esc_textarea( $org_data['founder_same_as'] ); ?></textarea>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="row"><?php esc_html_e( 'Logo URL', 'geo-optimizer' ); ?></th>
+                                        <td><input type="url" name="geo_org_data[logo]" value="<?php echo esc_attr( $org_data['logo'] ); ?>" placeholder="<?php esc_attr_e( 'Deixe vazio para ícone do site', 'geo-optimizer' ); ?>" style="width:100%;"></td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="row"><?php esc_html_e( 'Descrição', 'geo-optimizer' ); ?></th>
+                                        <td><input type="text" name="geo_org_data[description]" value="<?php echo esc_attr( $org_data['description'] ); ?>" placeholder="<?php esc_attr_e( 'Deixe vazio para descrição do site', 'geo-optimizer' ); ?>" style="width:100%;"></td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="row"><?php esc_html_e( 'Data de fundação', 'geo-optimizer' ); ?></th>
+                                        <td><input type="text" name="geo_org_data[founding_date]" value="<?php echo esc_attr( $org_data['founding_date'] ); ?>" placeholder="2015 ou 2015-03-15" style="width:100%;"></td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="row"><?php esc_html_e( 'Email', 'geo-optimizer' ); ?></th>
+                                        <td><input type="email" name="geo_org_data[email]" value="<?php echo esc_attr( $org_data['email'] ); ?>" style="width:100%;"></td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="row"><?php esc_html_e( 'Telefone', 'geo-optimizer' ); ?></th>
+                                        <td><input type="text" name="geo_org_data[telephone]" value="<?php echo esc_attr( $org_data['telephone'] ); ?>" placeholder="+55 11 99999-9999" style="width:100%;"></td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="row"><?php esc_html_e( 'Razão social', 'geo-optimizer' ); ?></th>
+                                        <td><input type="text" name="geo_org_data[legal_name]" value="<?php echo esc_attr( $org_data['legal_name'] ); ?>" placeholder="<?php esc_attr_e( 'Nome legal da empresa', 'geo-optimizer' ); ?>" style="width:100%;"></td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Serviços oferecidos', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <?php $geo_services = get_option( 'geo_services', '' ); ?>
+                                <textarea name="geo_services" rows="6" cols="50" style="width:100%;" placeholder="Rebranding&#10;Branding|/servicos/branding&#10;Social Media|/servicos/social-media"><?php echo esc_textarea( $geo_services ); ?></textarea>
+                                <p class="description"><?php esc_html_e( 'Um serviço por linha. Use "Nome" ou "Nome|URL" (ex: Rebranding ou Branding|/servicos/branding). Organization: makesOffer. LocalBusiness: serviceType e makesOffer.', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Onde atuamos (areaServed)', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <?php $geo_area_served = get_option( 'geo_area_served', '' ); ?>
+                                <textarea name="geo_area_served" rows="4" cols="50" style="width:100%;" placeholder="Portugal&#10;Brasil"><?php echo esc_textarea( $geo_area_served ); ?></textarea>
+                                <p class="description"><?php esc_html_e( 'Países ou regiões onde vocês atuam (um por linha). Ex: Portugal, Brasil, São Paulo. Aparece em Organization e LocalBusiness como areaServed no schema.', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Search URL Template', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <input type="text" name="geo_search_url_template" value="<?php echo esc_attr( $search_template ); ?>" style="width:100%;" />
+                                <p class="description"><?php esc_html_e( 'Modelo de URL para buscas. Use {search_term_string} como placeholder. Ex: /?s={search_term_string} ou /search/{search_term_string}', 'geo-optimizer' ); ?></p>
+                                <p class="description"><?php esc_html_e( 'Dica: Defina o ícone do site em Aparência → Personalizar → Identidade do site para preencher automaticamente o logo no Schema.', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Speakable CSS Selectors', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <?php
+                                $speakable_config = get_option( 'geo_speakable_config', array(
+                                    'h1'      => '.entry-title',
+                                    'faq'     => '.geo-ai-faq-question',
+                                    'summary' => '.geo-summary-text',
+                                    'custom'  => '.geo-summary-box'
+                                ) );
+                                ?>
+                                <div style="margin-bottom: 10px;">
+                                    <label style="display:inline-block; width:100px;"><strong>H1 / Title:</strong></label>
+                                    <input type="text" name="geo_speakable_config[h1]" value="<?php echo esc_attr( $speakable_config['h1'] ?? '.entry-title' ); ?>" placeholder=".entry-title" style="width:300px;">
+                                </div>
+                                <div style="margin-bottom: 10px;">
+                                    <label style="display:inline-block; width:100px;"><strong>FAQ:</strong></label>
+                                    <input type="text" name="geo_speakable_config[faq]" value="<?php echo esc_attr( $speakable_config['faq'] ?? '.geo-ai-faq-question' ); ?>" placeholder=".geo-ai-faq-question" style="width:300px;">
+                                </div>
+                                <div style="margin-bottom: 10px;">
+                                    <label style="display:inline-block; width:100px;"><strong>Summary:</strong></label>
+                                    <input type="text" name="geo_speakable_config[summary]" value="<?php echo esc_attr( $speakable_config['summary'] ?? '.geo-summary-text' ); ?>" placeholder=".geo-summary-text" style="width:300px;">
+                                </div>
+                                <div style="margin-bottom: 10px;">
+                                    <label style="display:inline-block; width:100px;"><strong>Custom:</strong></label>
+                                    <textarea name="geo_speakable_config[custom]" rows="2" style="width:300px;" placeholder=".geo-summary-box"><?php echo esc_textarea( $speakable_config['custom'] ?? '' ); ?></textarea>
+                                </div>
+                                <p class="description"><?php esc_html_e( 'Seletores CSS para elementos que devem ser destacados para assistentes de voz (Google Assistant, Alexa).', 'geo-optimizer' ); ?></p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th><?php esc_html_e( 'Links Internos Automáticos (FAQ)', 'geo-optimizer' ); ?></th>
+                            <td>
+                                <?php
+                                $internal_links = get_option( 'geo_internal_links', array(
+                                    'Branding' => '',
+                                    'Social Media' => '',
+                                    'SEO' => '',
+                                    'Marketing Digital' => '',
+                                ) );
+                                ?>
+                                <p class="description" style="margin-bottom: 15px;">
+                                    <?php esc_html_e( 'Configure serviços que devem ser automaticamente linkados quando mencionados nas respostas de FAQ. Exemplo: se você mencionar "Branding" em uma resposta, será criado um link automático para a página configurada.', 'geo-optimizer' ); ?>
+                                </p>
+                                <div id="geo-internal-links-list" style="margin-bottom: 15px;">
+                                    <?php
+                                    $link_index = 0;
+                                    foreach ( $internal_links as $service => $url ) {
+                                        ?>
+                                        <div class="geo-internal-link-row" style="display: flex; gap: 10px; margin-bottom: 10px; align-items: center;">
+                                            <input type="text" 
+                                                   name="geo_internal_links[<?php echo esc_attr( $link_index ); ?>][service]" 
+                                                   value="<?php echo esc_attr( $service ); ?>" 
+                                                   placeholder="<?php esc_attr_e( 'Nome do Serviço (ex: Branding)', 'geo-optimizer' ); ?>"
+                                                   style="flex: 1; min-width: 200px;" />
+                                            <input type="url" 
+                                                   name="geo_internal_links[<?php echo esc_attr( $link_index ); ?>][url]" 
+                                                   value="<?php echo esc_attr( $url ); ?>" 
+                                                   placeholder="<?php esc_attr_e( 'URL da página (ex: /servicos/branding)', 'geo-optimizer' ); ?>"
+                                                   style="flex: 2; min-width: 300px;" />
+                                            <button type="button" class="button button-secondary geo-remove-link" style="flex-shrink: 0;"><?php esc_html_e( 'Remover', 'geo-optimizer' ); ?></button>
+                                        </div>
+                                        <?php
+                                        $link_index++;
+                                    }
+                                    ?>
+                                </div>
+                                <button type="button" id="geo-add-internal-link" class="button button-secondary"><?php esc_html_e( '+ Adicionar Serviço', 'geo-optimizer' ); ?></button>
+                                <p class="description" style="margin-top: 10px;">
+                                    <?php esc_html_e( '💡 Dica: Use nomes exatos dos serviços como aparecem no conteúdo. Os links serão criados automaticamente quando esses termos forem mencionados nas respostas de FAQ.', 'geo-optimizer' ); ?>
+                                </p>
+                                <script>
+                                (function() {
+                                    let linkIndex = <?php echo $link_index; ?>;
+                                    document.getElementById('geo-add-internal-link').addEventListener('click', function() {
+                                        const row = document.createElement('div');
+                                        row.className = 'geo-internal-link-row';
+                                        row.style.cssText = 'display: flex; gap: 10px; margin-bottom: 10px; align-items: center;';
+                                        row.innerHTML = '<input type="text" name="geo_internal_links[' + linkIndex + '][service]" value="" placeholder="<?php esc_attr_e( 'Nome do Serviço', 'geo-optimizer' ); ?>" style="flex: 1; min-width: 200px;" />' +
+                                                       '<input type="url" name="geo_internal_links[' + linkIndex + '][url]" value="" placeholder="<?php esc_attr_e( 'URL da página', 'geo-optimizer' ); ?>" style="flex: 2; min-width: 300px;" />' +
+                                                       '<button type="button" class="button button-secondary geo-remove-link" style="flex-shrink: 0;"><?php esc_html_e( 'Remover', 'geo-optimizer' ); ?></button>';
+                                        document.getElementById('geo-internal-links-list').appendChild(row);
+                                        linkIndex++;
+                                        row.querySelector('.geo-remove-link').addEventListener('click', function() {
+                                            row.remove();
+                                        });
+                                    });
+                                    document.querySelectorAll('.geo-remove-link').forEach(function(btn) {
+                                        btn.addEventListener('click', function() {
+                                            this.closest('.geo-internal-link-row').remove();
+                                        });
+                                    });
+                                })();
+                                </script>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div id="tab-documentacao" class="tab-content" style="display:none; margin-top:20px;">
+                    <h2><?php esc_html_e( 'Documentação', 'geo-optimizer' ); ?></h2>
+                    <p><?php esc_html_e( 'O GEO Optimizer é um plugin de WordPress focado em Generative Engine Optimization (GEO): torna o conteúdo do site legível e confiável para motores de busca e para modelos de linguagem (ChatGPT, Gemini, Claude, Perplexity, SGE). Ele gera dados estruturados (Schema.org), FAQPage, Speakable, perfis de autor (E-E-A-T), citações e blocos/shortcodes para resumo, FAQ e fontes.', 'geo-optimizer' ); ?></p>
+                    <p><strong><?php esc_html_e( 'Feito para:', 'geo-optimizer' ); ?></strong> <a href="https://agenciafome.com/" target="_blank" rel="noopener">Agência FOME</a> — <a href="https://agenciafome.com/" target="_blank" rel="noopener">https://agenciafome.com/</a></p>
+                    <p>
+                        <a href="<?php echo esc_url( add_query_arg( 'geo_download_doc', '1', admin_url( 'admin.php?page=geo-optimizer' ) ) ); ?>" class="button button-primary" download="Doc.pdf">
+                            <?php esc_html_e( 'Baixar Documentação', 'geo-optimizer' ); ?>
+                        </a>
+                        <span class="description" style="margin-left:10px;"><?php esc_html_e( 'Faz o download do arquivo com todas as funcionalidades, configurações, shortcodes e campos do plugin.', 'geo-optimizer' ); ?></span>
+                    </p>
                 </div>
 
                 <?php submit_button(); ?>
@@ -425,15 +1216,67 @@ class GEO_Optimizer {
         </div>
 
         <script>
-            jQuery(document).ready(function($) {
-                $('.nav-tab').on('click', function(e) {
-                    e.preventDefault();
-                    $('.nav-tab').removeClass('nav-tab-active');
-                    $(this).addClass('nav-tab-active');
-                    $('.tab-content').hide();
-                    $($(this).attr('href')).show();
+            (function() {
+                console.log('GEO Optimizer: Script de abas carregado');
+                
+                function switchTab(targetId) {
+                    if (!targetId || targetId === '#') return;
+                    
+                    const tabs = document.querySelectorAll('.nav-tab');
+                    const contents = document.querySelectorAll('.tab-content');
+                    
+                    // Remove classes ativas de todas as abas
+                    tabs.forEach(tab => tab.classList.remove('nav-tab-active'));
+                    
+                    // Ativa a aba correta
+                    const activeTab = document.querySelector('.nav-tab[href="' + targetId + '"]');
+                    if (activeTab) activeTab.classList.add('nav-tab-active');
+
+                    // Esconde todos os conteúdos
+                    contents.forEach(content => {
+                        content.style.display = 'none';
+                        content.classList.remove('active');
+                    });
+
+                    // Mostra o conteúdo selecionado
+                    const targetContent = document.querySelector(targetId);
+                    if (targetContent) {
+                        targetContent.style.display = 'block';
+                        targetContent.classList.add('active');
+                        console.log('GEO Optimizer: Mudou para ' + targetId);
+                    }
+                }
+
+                // Delegação de evento de clique para as abas
+                document.addEventListener('click', function(e) {
+                    const tab = e.target.closest('.nav-tab');
+                    if (tab) {
+                        const href = tab.getAttribute('href');
+                        if (href && href.indexOf('#') === 0) {
+                            e.preventDefault();
+                            switchTab(href);
+                            if (history.pushState) {
+                                history.pushState(null, null, href);
+                            } else {
+                                location.hash = href;
+                            }
+                        }
+                    }
                 });
-            });
+
+                // Lógica de LocalBusiness Toggle
+                const toggleLocal = document.querySelector('input[name="geo_schema_toggles[localbusiness]"]');
+                if (toggleLocal) {
+                    toggleLocal.addEventListener('change', function() {
+                        const localFields = document.querySelector('.localbusiness-fields');
+                        if (localFields) localFields.style.display = this.checked ? 'table-row' : 'none';
+                    });
+                }
+
+                // Inicialização por Hash ou default
+                const initialHash = window.location.hash || '#tab-status';
+                switchTab(initialHash);
+            })();
         </script>
         <?php
     }
@@ -460,13 +1303,15 @@ class GEO_Optimizer {
         if ( strpos( $content, 'wp:geo-optimizer/comparison' ) !== false ) $score += 5;
         if ( strpos( $content, 'wp:geo-optimizer/citation' ) !== false ) $score += 5;
         
-        // 5. Metadados (10+10+10+5+5+5 = 45pts)
+        // 5. Metadados (10+10+10+5+5+5+5+5 = 55pts)
         if ( get_post_meta( $post_id, '_geo_primary_entity', true ) ) $score += 10;
         if ( get_post_meta( $post_id, '_geo_primary_entity_url', true ) ) $score += 10;
         if ( get_post_meta( $post_id, '_geo_reviewed_by', true ) ) $score += 10;
         if ( get_post_meta( $post_id, '_geo_last_fact_checked', true ) ) $score += 5;
         if ( get_post_meta( $post_id, '_geo_key_claims', true ) ) $score += 5;
         if ( get_post_meta( $post_id, '_geo_image_caption', true ) ) $score += 5;
+        if ( get_post_meta( $post_id, '_geo_keywords', true ) ) $score += 5;
+        if ( get_post_meta( $post_id, '_geo_citations', true ) ) $score += 5;
 
         // 6. Simplicidade (Média fixa para PHP por ser difícil calcular sem DOM real)
         $score += 5; 
@@ -487,6 +1332,11 @@ class GEO_Optimizer {
                 self::VERSION, 
                 true 
             );
+            // Localize nonce for AJAX preview
+            wp_localize_script( 'geo-optimizer-analyzer', 'GEO_ANALYZER', array(
+                'ajax_nonce' => wp_create_nonce( 'geo_schema_preview' ),
+                'checklist_nonce' => wp_create_nonce( 'geo_checklist' ),
+            ) );
         }
 
         if ( 'toplevel_page_geo-optimizer' !== $hook ) {

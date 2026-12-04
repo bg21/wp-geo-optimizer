@@ -1,0 +1,185 @@
+================================================================================
+GEO OPTIMIZER — DOCUMENTAÇÃO COMPLETA
+================================================================================
+Plugin para WordPress | Otimização para Motores Generativos (GEO) e IAs
+Feito para: Agência FOME | https://agenciafome.com/
+================================================================================
+
+Este documento descreve todas as funcionalidades, configurações, campos de
+usuário, shortcodes e dados preenchidos em posts/páginas do plugin GEO Optimizer.
+
+--------------------------------------------------------------------------------
+1. ONDE CONFIGURAR
+--------------------------------------------------------------------------------
+• Menu WordPress: GEO Optimizer (menu lateral do admin).
+• Abas: Status (funcionalidades ativas), IA Analytics (se habilitado),
+  Controle de Robôs, Site & Schema, Documentação.
+
+--------------------------------------------------------------------------------
+2. CONFIGURAÇÕES GLOBAIS (GEO Optimizer > Site & Schema)
+--------------------------------------------------------------------------------
+
+2.1 Componentes JSON-LD
+Checkboxes que ligam/desligam blocos no schema (JSON-LD):
+
+• Organization (Marca) — Nó Organization com nome e URL do site; usa sameAs.
+• LocalBusiness (Negócio Local) — Nó LocalBusiness; exige "Dados do Negócio Local".
+• WebSite (Busca) — Nó WebSite com SearchAction (template de URL de busca).
+• Person (Autor/E-E-A-T) — Nó Person do autor (jobTitle, sameAs, knowsAbout).
+• WebPage / Article (Conteúdo) — Nó principal do post (tipo conforme meta box).
+• BreadcrumbList — Nó BreadcrumbList (Home + página atual).
+• FAQPage (Auto-detect) — Nó FAQPage quando há blocos/shortcodes de FAQ.
+• Citations (Fontes) — Citações no Article (meta box + shortcode [geo_source]).
+
+2.2 Dados do Negócio Local
+Campos: Endereço, Cidade, Estado/Região, CEP, País (ISO), Latitude, Longitude,
+Telefone, Faixa de Preço. Usados no schema LocalBusiness. Inclui logo, descrição,
+sameAs e serviços quando configurados.
+
+2.2a Serviços oferecidos
+Um por linha: "Nome" ou "Nome|URL" (ex: Rebranding, Branding|/servicos/branding).
+Organization: apenas makesOffer (Offer+Service). LocalBusiness: serviceType e makesOffer.
+
+2.2b Onde atuamos (areaServed)
+Países ou regiões, um por linha (ex: Portugal, Brasil, São Paulo). Aparece em
+Organization e LocalBusiness como areaServed (Country ou Place no schema).
+
+2.3 Organization sameAs (URLs)
+Uma URL por linha (LinkedIn, Wikipedia, Twitter). Vai para Organization.sameAs.
+
+2.4 Dados da Organization (logo, dono, contato)
+• Dono/Fundador — Nome, URL e SameAs. Usado como autor em páginas; em posts usa o autor do post.
+• Logo URL — Deixe vazio para usar o ícone do site (Aparência → Personalizar).
+• Descrição — Deixe vazio para usar a descrição do site.
+• Data de fundação, Email, Telefone, Razão social — Campos opcionais no schema Organization.
+
+2.5 Search URL Template
+Modelo da URL de busca. Placeholder: {search_term_string}. Ex.: /?s={search_term_string}.
+
+2.6 Speakable CSS Selectors
+Seletores CSS para assistentes de voz (SpeakableSpecification):
+  H1/Title (ex.: .entry-title), FAQ (.geo-ai-faq-question), Summary (.geo-summary-text),
+  Custom (seletores extras). Usados quando o post tem Speakable ativado.
+
+2.7 Links Internos Automáticos (FAQ)
+Lista Serviço → URL. Ex.: Branding → /servicos/branding. Quando o termo aparece
+numa resposta de FAQ, vira link automaticamente no HTML (não altera o schema).
+
+--------------------------------------------------------------------------------
+3. CONTROLE DE ROBÔS (GEO Optimizer > Controle de Robôs)
+--------------------------------------------------------------------------------
+Cada robô: Permitir ou Bloquear. Alteram o robots.txt:
+  GPTBot (OpenAI), PerplexityBot (Perplexity), Google-Extended (Gemini/SGE), CCBot (Common Crawl).
+
+--------------------------------------------------------------------------------
+4. IA ANALYTICS (opcional)
+--------------------------------------------------------------------------------
+Se ativado, a aba IA Analytics mostra acessos recentes de modelos de IA ao site.
+
+--------------------------------------------------------------------------------
+5. PERFIL DO USUÁRIO (Usuários > Editar usuário)
+--------------------------------------------------------------------------------
+
+5.1 GEO Optimizer — Autor / E-E-A-T
+• SameAs (URLs) do Autor — Uma URL por linha. Uso: Person.sameAs no JSON-LD.
+
+5.2 GEO & EEAT — Autoridade do Especialista
+• Título Profissional — Ex.: Diretor de Branding. Uso: Person.jobTitle
+• LinkedIn URL — Perfil LinkedIn. Uso: Person.sameAs
+• Especialidades (separadas por vírgula) — Uso: Person.knowsAbout
+• Outros Links de Autoridade (um por linha) — Uso: Person.sameAs
+
+--------------------------------------------------------------------------------
+6. META BOX "GEO Optimizer - Dados para IA" (posts e páginas)
+--------------------------------------------------------------------------------
+
+6.1 Prévia e ferramentas
+Prévia do Snippet (Google/IA), Ver como LLM (IA), Pré-visualizar JSON-LD.
+
+6.2 Campos principais
+• Tipo de Conteúdo (Schema) — Article, WebPage, Product, SoftwareApplication, HowTo, LocalBusiness.
+• Palavras-chave (IA Keywords) — Termos separados por vírgula → keywords no schema.
+• Seção/Categoria do Conteúdo → articleSection.
+• Tom e Natureza do Conteúdo — Objetivo, Analítico, Tutorial, Subjetivo (armazenado).
+• Entidade Principal (Assunto) → about (Thing) no schema.
+• URL da Entidade (Wikipedia/Wikidata) → about.sameAs.
+• Fatos Principais (AI Fact-Sheet) — 3 a 5 fatos, um por linha → description do Article.
+• Legenda Multimodal para IA (Imagens) — Armazenado (score/uso futuro).
+• Afirmações Principais (Key Claims) — Armazenado (score).
+• Habilitar Otimização para Voz (Speakable) — Ativa SpeakableSpecification.
+• Última Verificação de Fatos, Revisado por (Autoridade) — Armazenado (score).
+• Fontes e Citações — Uma por linha (Nome - URL ou só URL) → citation no Article.
+
+6.3 Campos condicionais (por Tipo de Conteúdo)
+Product: Marca, Preço, Moeda. SoftwareApplication: SO, Categoria. HowTo: Tempo (ex. PT15M).
+LocalBusiness: Endereço, Cidade, Estado, CEP, País, Lat/Lng, Telefone, Faixa de Preço.
+
+6.4 GEO Score
+Calculado com base nos campos preenchidos; exibido na interface.
+
+--------------------------------------------------------------------------------
+7. SHORTCODES
+--------------------------------------------------------------------------------
+
+[geo_summary] Texto do resumo [/geo_summary]
+  ou [geo_summary summary="Texto" title="Título opcional"]
+  Atributos: summary, title.
+
+[geo_ai_faq question="Pergunta?" answer="Resposta."]
+  ou [geo_ai_faq question="Pergunta?"] Resposta. [/geo_ai_faq]
+  Gera FAQPage; primeira frase até 150 caracteres; links internos automáticos.
+
+[geo_faq_display] ou [geo_faq_display post_id="123"]
+  Exibe no HTML as FAQs da página/post. Use quando "ocultar conteúdo principal"
+  estiver ativo (tema custom): coloque em Woody Snippets, ACF, widget ou template
+  (<?php echo do_shortcode('[geo_faq_display]'); ?>).
+
+[geo_citation] Texto da citação [/geo_citation] ou [geo_citation text="..."]
+  Caixa "Como citar este conteúdo".
+
+[geo_sources sources="Nome|URL,Nome2|URL2"]
+  ou [geo_sources] [geo_source name="Nome" url="URL"] [/geo_sources]
+  Lista de referências/fontes.
+
+[geo_comparison head1="Recurso" head2="A" head3="B" rows="Item:v1:v2;Item2:v1:v2"]
+  Tabela de comparação. rows = Feature:val1:val2; separar linhas por ;
+
+--------------------------------------------------------------------------------
+8. BLOCOS GUTENBERG
+--------------------------------------------------------------------------------
+GEO Summary (TL;DR) = [geo_summary]
+AI-Driven FAQ (FOME) = [geo_ai_faq]
+GEO Citation (Como Citar) = [geo_citation]
+Fontes de Autoridade = [geo_sources] + [geo_source]
+GEO Comparison Table = [geo_comparison]
+
+--------------------------------------------------------------------------------
+9. CLASSES CSS (FAQ e resumo)
+--------------------------------------------------------------------------------
+.geo-ai-faq-item, .geo-ai-faq-question, .geo-ai-faq-answer,
+.geo-faq-first-layer, .geo-faq-rest-layer, .geo-internal-link,
+.geo-summary-box, .geo-summary-text, .geo-summary-title
+
+--------------------------------------------------------------------------------
+10. INTEGRAÇÃO YOAST SEO
+--------------------------------------------------------------------------------
+Com Yoast ativo, o GEO enriquece o grafo de schema do Yoast em vez de imprimir
+JSON-LD próprio, evitando duplicação.
+
+--------------------------------------------------------------------------------
+11. llms.txt (opcional)
+--------------------------------------------------------------------------------
+/llms.txt — Sumário em texto (site, posts recentes). /llms-full.txt — Export
+com conteúdo. Geração dinâmica ao acessar a URL (não é arquivo físico).
+
+--------------------------------------------------------------------------------
+12. RESUMO RÁPIDO
+--------------------------------------------------------------------------------
+GEO Optimizer (menu): Robôs, Site & Schema, IA Analytics.
+Usuários > Perfil: SameAs, Título, LinkedIn, Especialidades, Outros links.
+Post/Página (meta box): Tipo, keywords, entidade, fact-sheet, citações, etc.
+Conteúdo: Shortcodes e blocos GEO.
+
+================================================================================
+Documento compatível com GEO Optimizer 2.0.x | Agência FOME | agenciafome.com
+================================================================================

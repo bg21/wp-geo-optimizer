@@ -38,7 +38,7 @@ class GEO_Tinymce {
         if ( file_exists( GEO_OPTIMIZER_PATH . 'assets/js/tinymce-geo.js' ) ) {
             wp_enqueue_script(
                 'geo-optimizer-tinymce',
-                plugins_url( 'assets/js/tinymce-geo.js', GEO_OPTIMIZER_PATH . 'geo-optimizer.php' ),
+                plugins_url( 'assets/js/tinymce-geo.js', GEO_OPTIMIZER_FILE ),
                 array( 'wp-tinymce' ),
                 filemtime( GEO_OPTIMIZER_PATH . 'assets/js/tinymce-geo.js' ),
                 true
@@ -47,7 +47,7 @@ class GEO_Tinymce {
     }
 
     public function add_tinymce_plugin( $plugin_array ) {
-        $plugin_array['geo_optimizer'] = plugins_url( 'assets/js/tinymce-geo.js', GEO_OPTIMIZER_PATH . 'geo-optimizer.php' );
+        $plugin_array['geo_optimizer'] = plugins_url( 'assets/js/tinymce-geo.js', GEO_OPTIMIZER_FILE );
         return $plugin_array;
     }
 

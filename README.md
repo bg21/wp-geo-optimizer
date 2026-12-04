@@ -1,92 +1,54 @@
 # GEO Optimizer 🚀
 
-**GEO Optimizer** é um plugin WordPress focado em Generative Engine Optimization (GEO): preparar seu site para ser fonte confiável para LLMs (ChatGPT, Gemini, Claude, Perplexity, Google SGE).
-
-Desenvolvido por **Juliana Costa** — https://github.com/bg21
+**GEO Optimizer** é um plugin para WordPress focado em **Generative Engine Optimization (GEO)**. Ele transforma seu site em fonte de alta autoridade para modelos de linguagem (LLMs) como ChatGPT, Gemini, Claude, Perplexity e o Search Generative Experience (SGE) do Google.
 
 ---
 
-## 🌟 Funcionalidades Principais (Resumo)
+## 🌟 Funcionalidades
 
-- Advanced JSON‑LD (@graph) com Organization, WebSite, WebPage, BreadcrumbList, FAQPage e citações.
-- Blocos Gutenberg otimizados para extração (Resumo TL;DR, AI‑FAQ, Comparison, Citation, Sources).
-- Shortcodes para Classic Editor (compatibilidade).
-- Meta box com Fact‑Sheet, Entidade Principal, Revisores, Key Claims, Speakable, e citações.
-- GEO Health Dashboard (GEO Score) no admin.
-- LLM‑View: pré‑visualização de como uma IA enxerga o conteúdo + snippets de busca.
-- SearchAction (potencialAction) configurável para assistentes entenderem como buscar no site.
+### Meta e sinalização para IAs
+- **AI Fact-Sheet** — Fatos principais do post expostos em metadados (JSON-LD) para resumos precisos por IAs.
+- **Advanced Schema** — JSON-LD estruturado em `@graph` (Organization, WebSite, WebPage/Article, Person, FAQPage, BreadcrumbList, citações) para máxima autoridade (E-E-A-T).
 
----
+### Schema e conteúdo
+- **FAQPage** — Geração automática de schema FAQPage a partir dos blocos/shortcodes de FAQ; primeira camada (até 150 caracteres) e links internos automáticos para serviços configurados.
+- **Speakable** — SpeakableSpecification no JSON-LD com seletores CSS configuráveis para assistentes de voz (Google Assistant, Alexa).
+- **Person (E-E-A-T)** — Schema Person do autor com `jobTitle`, `sameAs` (LinkedIn, redes e outros links) e `knowsAbout` (especialidades), além de integração com perfis de usuário.
+- **Citações** — Campo “Fontes e Citações” e shortcodes `[geo_source]` / blocos de fontes; expostos como `citation` no Article.
+- **BreadcrumbList** — Schema BreadcrumbList (Home + página atual) no JSON-LD.
 
-## Compatibilidade Classic + Gutenberg
+### Blocos e shortcodes
+- **Blocos Gutenberg:** Resumo (TL;DR), AI-Driven FAQ, Citação, Fontes, Tabela de comparação.
+- **Shortcodes (Classic Editor):** `[geo_summary]`, `[geo_ai_faq]`, `[geo_citation]`, `[geo_sources]`, `[geo_source]`, `[geo_comparison]`.
+- **Links internos em FAQ** — Substituição automática de termos (ex.: Branding, Social Media) por links nas respostas de FAQ, via configuração em GEO Optimizer > Site & Schema.
 
-O plugin oferece duas formas de inserir os componentes GEO:
-- Blocos Gutenberg (recomendado para edição rica).
-- Shortcodes para Classic Editor:
-  - `[geo_summary]...[/geo_summary]`
-  - `[geo_ai_faq question="..." answer="..."]`
-  - `[geo_citation]...[/geo_citation]`
-  - `[geo_sources] [geo_source name="X" url="..."] [/geo_sources]`
-  - `[geo_comparison head1="..." head2="..." head3="..." rows="Feat:val1:val2;..."]`
+### Controle e integração
+- **Controle de robôs de IA** — Configuração de `robots.txt` para GPTBot, PerplexityBot, Google-Extended, CCBot (GEO Optimizer > Robôs de IA).
+- **Integração Yoast SEO** — Enriquecimento do gráfico de schema do Yoast com dados GEO quando o plugin está ativo.
 
-Também há um botão TinyMCE "GEO" no Classic Editor que insere templates prontos para shortcodes.
-
----
-
-## Schema / JSON‑LD (foco IA)
-
-O plugin gera JSON‑LD server‑side no head com:
-- `Organization` (inclui `sameAs` configurável),
-- `WebSite` (inclui `potentialAction` → SearchAction),
-- `WebPage` (ou Article conforme tipo; na home o WebPage aponta para o WebSite),
-- `FAQPage` (detecta blocos e shortcodes e deduplica perguntas),
-- `citation` extraído de metabox, blocos ou shortcodes.
-
-Boas práticas:
-- Configure `Site Icon` no WP para preencher `logo`.
-- Preencha `Organization sameAs` (Admin → GEO Optimizer) com URLs oficiais (LinkedIn, Wikipedia, Twitter).
-- Ajuste `Search URL Template` (Admin → GEO Optimizer) se seu site usa rota de busca personalizada.
+### Outros
+- **AI Bot Analytics** (opcional) — Monitoramento de acessos de modelos de IA ao site.
+- **llms.txt** — Endpoints `/llms.txt` e `/llms-full.txt` para crawlers de IA (geração dinâmica; pode ser desativado na interface).
 
 ---
 
-## LLM‑View & Search Snippets
+## 🚀 Como usar
 
-O modal LLM‑View mostra:
-- Metadados extraídos (Fact‑Sheet, Entidade, Revisores),
-- Texto limpo extraído do conteúdo,
-- Snippets de busca (preview) usando o REST API — mostra como a IA enxergaria resultados relevantes.
-
-Isso ajuda a testar a extração e a qualidade do conteúdo para SGE/LLMs.
+1. **Configuração geral** — Em **GEO Optimizer** no menu do WordPress, configure componentes de schema, Speakable, links internos (FAQ) e robôs de IA.
+2. **Perfil do autor** — Em **Usuários > Perfil**, preencha SameAs (URLs), Título profissional, LinkedIn, Especialidades e outros links de autoridade para fortalecer o E-E-A-T no schema Person.
+3. **No post/página** — Use a meta box **GEO Optimizer - Dados para IA** (tipo de conteúdo, entidade principal, fact-sheet, citações, Speakable, etc.) e os blocos/shortcodes GEO para resumo, FAQ e fontes. Acompanhe o **GEO Score** e as prévias de snippet e JSON-LD.
 
 ---
 
-## Como usar (rápido)
+## 🛠️ Detalhes técnicos
 
-1. Ative o plugin e abra GEO Optimizer no admin. Configure `Organization sameAs` e `Search URL Template` se necessário.  
-2. No editor (Gutenberg ou Classic) use os blocos `/geo` ou os shortcodes.  
-3. Preencha a Meta Box GEO (Entidade Principal, Revisores, Fact‑Sheet, Key Claims, Citações).  
-4. Abra "Ver como LLM (IA)" para checar extração + snippets de busca.  
-5. Verifique o JSON‑LD em View‑Source e teste no Google Rich Results / Structured Data Testing Tool.
-
----
-
-## Notas técnicas
-
-- Blocos têm `render_callback` PHP: saída do bloco e shortcodes geram HTML idêntico no front‑end.  
-- FAQ e fontes são deduplicados no JSON‑LD.  
-- SearchAction usa a opção `geo_search_url_template` (padrão `/?s={search_term_string}`).  
-- Shortcodes são processados em conteúdo, excerpt e widgets (filtros aplicados).
+- **Compatibilidade:** Compatível com Polylang para sites multilíngues; integração opcional com Yoast SEO.
+- **Performance:** Carregamento seletivo de assets; JSON-LD em `@graph` único.
+- **Versão:** 2.0.0  
+- **Licença:** GPLv2 ou posterior
 
 ---
 
-## Histórico & Contribuições
+## 👩‍💻 Autoria
 
-Versão atual (local): 2.0.0 — várias melhorias em Schema, shortcodes, TinyMCE e LLM integrations.
-
-Contribuições e issues: https://github.com/bg21
-
----
-
-## Licença
-
-GPLv2
+Desenvolvido por **[github.com/bg21](https://github.com/bg21)**.

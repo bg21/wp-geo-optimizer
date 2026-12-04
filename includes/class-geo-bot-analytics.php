@@ -21,18 +21,23 @@ class GEO_Bot_Analytics {
      */
     private function get_ai_bots() {
         return array(
-            'GPTBot'             => 'ChatGPT (OpenAI)',
+            'GPTBot'             => 'GPTBot (OpenAI)',
+            'OAI-SearchBot'      => 'OAI-SearchBot (ChatGPT Search)',
             'ChatGPT-User'       => 'ChatGPT User (OpenAI)',
-            'ClaudeBot'          => 'Claude (Anthropic)',
+            'ClaudeBot'          => 'ClaudeBot (Anthropic)',
             'Claude-Web'         => 'Claude Web (Anthropic)',
-            'PerplexityBot'      => 'Perplexity AI',
-            'Google-Extended'    => 'Gemini/SGE (Google)',
-            'Googlebot'          => 'Googlebot (General)', // Verificaremos se é SGE depois
-            'CCBot'              => 'Common Crawl',
-            'facebookexternalhit'=> 'Meta AI / Llama',
+            'Claude-User'        => 'Claude User (Anthropic)',
+            'anthropic-ai'       => 'Anthropic AI',
+            'PerplexityBot'      => 'PerplexityBot',
+            'Perplexity-User'    => 'Perplexity User',
+            'Google-Extended'    => 'Google-Extended (Gemini)',
+            'Applebot'           => 'Applebot (Apple)',
+            'Amazonbot'          => 'Amazonbot',
+            'Bytespider'         => 'Bytespider (ByteDance)',
+            'meta-externalagent' => 'Meta External Agent',
+            'CCBot'              => 'CCBot (Common Crawl)',
             'cohere-ai'          => 'Cohere AI',
             'Omgilibot'          => 'Omgili (AI Training)',
-            'Anthropic-ai'       => 'Anthropic AI',
         );
     }
 
@@ -45,7 +50,8 @@ class GEO_Bot_Analytics {
             return;
         }
 
-        $user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : '';
+        $user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '';
+        $user_agent = sanitize_text_field( $user_agent );
         if ( empty( $user_agent ) ) {
             return;
         }
@@ -77,16 +83,35 @@ class GEO_Bot_Analytics {
             array_shift( $logs );
         }
 
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+        $ip = self::anonymize_ip( $ip ); // LGPD/GDPR: nunca grava o IP completo
+
+        $request_path = '';
+        if ( ! empty( $GLOBALS['wp'] ) && is_object( $GLOBALS['wp'] ) && isset( $GLOBALS['wp']->request ) ) {
+            $request_path = $GLOBALS['wp']->request;
+        }
+        $current_url = $request_path ? home_url( '/' . $request_path ) : home_url( add_query_arg( array() ) );
         $new_log = array(
             'bot'       => $bot_name,
-            'url'       => esc_url( home_url( add_query_arg( array(), $GLOBALS['wp']->request ) ) ),
+            'url'       => esc_url( $current_url ),
             'time'      => current_time( 'mysql' ),
-            'ua'        => substr( $full_ua, 0, 255 ),
-            'ip'        => isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : '0.0.0.0'
+            'ua'        => substr( sanitize_text_field( $full_ua ), 0, 255 ),
+            'ip'        => $ip,
         );
 
         $logs[] = $new_log;
         update_option( 'geo_bot_logs', $logs, false ); // 'false' para não carregar automaticamente em todas as páginas
+    }
+
+    /**
+     * Anonimiza o IP: zera o último octeto (IPv4) ou os últimos 80 bits (IPv6).
+     */
+    private static function anonymize_ip( $ip ) {
+        if ( function_exists( 'wp_privacy_anonymize_ip' ) ) {
+            $anon = wp_privacy_anonymize_ip( $ip );
+            return $anon ? $anon : '0.0.0.0';
+        }
+        return '0.0.0.0';
     }
 
     /**
