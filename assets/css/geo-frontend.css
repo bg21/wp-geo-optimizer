@@ -1,0 +1,89 @@
+/**
+ * GEO Optimizer - visual dos blocos e shortcodes no site e no editor.
+ *
+ * Sem cores fixas: segue o tema. Para ajustar, defina estas variáveis no CSS do tema:
+ *   --geo-accent  cor do destaque (padrão: --fome-color-accent do tema, ou a cor do texto)
+ *   --geo-border  cor das bordas
+ *   --geo-bg      fundo das caixas
+ *   --geo-muted   cor dos textos secundários
+ */
+
+.geo-summary-box,
+.geo-citation-box {
+	--_accent: var(--geo-accent, var(--fome-color-accent, currentColor));
+	margin: 1.5em 0;
+	padding: 1.1em 1.4em;
+	border: 1px solid var(--geo-border, var(--fome-color-border, rgba(0, 0, 0, 0.15)));
+	border-left: 4px solid var(--_accent);
+	background: var(--geo-bg, transparent);
+	color: inherit;
+}
+
+.geo-summary-title,
+.geo-citation-label {
+	display: block;
+	margin: 0 0 0.5em;
+	color: var(--geo-muted, var(--fome-color-muted, inherit));
+	font-size: 0.8em;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.geo-summary-text > :first-child,
+.geo-citation-text {
+	margin-top: 0;
+}
+
+.geo-summary-text > :last-child,
+.geo-citation-text {
+	margin-bottom: 0;
+}
+
+.geo-citation-text {
+	font-style: italic;
+}
+
+.geo-sources-box {
+	margin: 2em 0 1.5em;
+	padding-top: 1em;
+	border-top: 2px solid var(--geo-border, var(--fome-color-border, rgba(0, 0, 0, 0.15)));
+}
+
+.geo-sources-title {
+	margin: 0 0 0.6em;
+}
+
+.geo-sources-list {
+	margin: 0 0 0 1.25em;
+	padding: 0;
+	list-style: square;
+}
+
+.geo-comparison-table-wrapper {
+	margin: 1.5em 0;
+	overflow-x: auto;
+}
+
+.geo-comparison-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.geo-comparison-table th,
+.geo-comparison-table td {
+	padding: 0.7em 0.9em;
+	border: 1px solid var(--geo-border, var(--fome-color-border, rgba(0, 0, 0, 0.15)));
+	text-align: left;
+}
+
+.geo-comparison-table th {
+	background: var(--geo-bg-head, rgba(0, 0, 0, 0.04));
+	font-weight: 700;
+}
+
+/* Campo "Título" dos blocos, só no editor. */
+.geo-title-field {
+	min-height: 1.6em;
+	border-bottom: 1px dashed #c3c4c7;
+}

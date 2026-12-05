@@ -90,7 +90,8 @@ class GEO_Bot_Analytics {
         if ( ! empty( $GLOBALS['wp'] ) && is_object( $GLOBALS['wp'] ) && isset( $GLOBALS['wp']->request ) ) {
             $request_path = $GLOBALS['wp']->request;
         }
-        $current_url = $request_path ? home_url( '/' . $request_path ) : home_url( add_query_arg( array() ) );
+        // home_url() já inclui a subpasta do site; juntar com REQUEST_URI duplicaria o caminho.
+        $current_url = home_url( $request_path ? '/' . $request_path . '/' : '/' );
         $new_log = array(
             'bot'       => $bot_name,
             'url'       => esc_url( $current_url ),

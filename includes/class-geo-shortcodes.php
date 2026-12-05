@@ -17,9 +17,26 @@ class GEO_Shortcodes {
         // Garantir que shortcodes sejam processados em conteúdo, trechos e widgets
         // Prioridade 11 para executar após filtros que possam escapar o conteúdo.
         add_filter( 'the_content', 'do_shortcode', 11 );
+        // Antes do do_shortcode: desfaz links automáticos que o editor coloca dentro dos atributos.
+        add_filter( 'the_content', array( $this, 'clean_autolinks_in_shortcodes' ), 9 );
         add_filter( 'the_excerpt', 'do_shortcode' );
         add_filter( 'widget_text', 'do_shortcode' );
         add_filter( 'widget_text_content', 'do_shortcode' );
+    }
+
+    /**
+     * O editor transforma URLs digitadas num parágrafo em links (<a href>), o que quebra
+     * atributos como sources="Nome|https://site.com". Aqui o link volta a ser só a URL.
+     */
+    public function clean_autolinks_in_shortcodes( $content ) {
+        return preg_replace_callback(
+            '/\[geo_(?:summary|ai_faq|citation|sources|source|comparison|faq_display)\b[^\[\]]*?(?:<a\b[^\[\]]*?<\/a>[^\[\]]*?)+\]/s',
+            static function ( $m ) {
+                $tag = preg_replace( '/<a\b[^>]*>(.*?)<\/a>/is', '$1', $m[0] );
+                return wp_specialchars_decode( $tag, ENT_QUOTES );
+            },
+            $content
+        );
     }
 
     public function register_shortcodes() {
@@ -52,7 +69,7 @@ class GEO_Shortcodes {
         global $post;
         $id = isset( $post->ID ) ? 'geo-summary-' . (int) $post->ID : 'geo-summary';
 
-        return '<div id="' . esc_attr( $id ) . '" class="geo-summary-box" style="border:1px solid #eee;padding:20px;border-radius:8px;background:#fff;margin:20px 0">'
+        return '<div id="' . esc_attr( $id ) . '" class="geo-summary-box">'
              . ( $title !== '' ? '<strong class="geo-summary-title">' . esc_html( $title ) . '</strong>' : '' )
              . '<div class="geo-summary-text">' . $summary . '</div>'
              . '</div>';
@@ -271,15 +288,17 @@ class GEO_Shortcodes {
      */
     public function render_citation( $atts, $content = '' ) {
         $atts = shortcode_atts( array(
-            'text' => '',
+            'text'  => '',
+            'title' => __( 'Cite este conteúdo:', 'geo-optimizer' ), // title="" esconde o título.
         ), $atts, 'geo_citation' );
 
-        $text = $atts['text'] ? $atts['text'] : $content;
-        $text = wp_kses_post( $text );
+        $text  = $atts['text'] ? $atts['text'] : $content;
+        $text  = wp_kses_post( $text );
+        $title = trim( $atts['title'] );
 
-        return '<div class="geo-citation-box" data-geo-citation="' . esc_attr( wp_strip_all_tags( $text ) ) . '" style="border:1px solid #e2e8f0;padding:15px;border-radius:6px;background:#f8fafc;margin:20px 0">'
-             . '<small style="display:block;text-transform:uppercase;color:#64748b;font-weight:bold;margin-bottom:5px">Cite este conteúdo:</small>'
-             . '<p class="geo-citation-text" style="margin:0;font-style:italic;color:#1e293b">' . $text . '</p>'
+        return '<div class="geo-citation-box" data-geo-citation="' . esc_attr( wp_strip_all_tags( $text ) ) . '">'
+             . ( '' !== $title ? '<small class="geo-citation-label">' . esc_html( $title ) . '</small>' : '' )
+             . '<p class="geo-citation-text">' . $text . '</p>'
              . '</div>';
     }
 
@@ -296,7 +315,10 @@ class GEO_Shortcodes {
     public function render_sources( $atts, $content = '' ) {
         $atts = shortcode_atts( array(
             'sources' => '',
+            'title'   => __( 'Referências e Fontes Consultadas:', 'geo-optimizer' ), // title="" esconde o título.
         ), $atts, 'geo_sources' );
+
+        $title_html = '' !== trim( $atts['title'] ) ? '<h4 class="geo-sources-title">' . esc_html( trim( $atts['title'] ) ) . '</h4>' : '';
 
         $items = array();
 
@@ -319,9 +341,9 @@ class GEO_Shortcodes {
             $nested = do_shortcode( $content );
             // If nested returned list items, just return wrapper and include the nested output
             if ( strpos( $nested, '<li' ) !== false ) {
-                return '<div class="geo-sources-box" style="border-top:2px solid #eee;margin-top:30px;padding-top:15px">'
-                     . '<h4>Referências e Fontes Consultadas:</h4>'
-                     . '<ul class="geo-sources-list" style="list-style:square;margin-left:20px">' . $nested . '</ul>'
+                return '<div class="geo-sources-box">'
+                     . $title_html
+                     . '<ul class="geo-sources-list">' . $nested . '</ul>'
                      . '</div>';
             }
         }
@@ -333,9 +355,9 @@ class GEO_Shortcodes {
                 $lis .= '<li data-is-geo-source="true" data-source-url="' . esc_attr( $it['url'] ) . '"><a href="' . esc_url( $it['url'] ) . '" target="_blank" rel="nofollow noopener">' . esc_html( $it['name'] ) . '</a></li>';
             }
 
-            return '<div class="geo-sources-box" style="border-top:2px solid #eee;margin-top:30px;padding-top:15px">'
-                 . '<h4>Referências e Fontes Consultadas:</h4>'
-                 . '<ul class="geo-sources-list" style="list-style:square;margin-left:20px">' . $lis . '</ul>'
+            return '<div class="geo-sources-box">'
+                 . $title_html
+                 . '<ul class="geo-sources-list">' . $lis . '</ul>'
                  . '</div>';
         }
 
@@ -402,21 +424,21 @@ class GEO_Shortcodes {
         }
 
         // Build table from rows
-        $thead = '<thead><tr><th style="border:1px solid #ddd;padding:12px;background:#f9f9f9;text-align:left">' . $head1 . '</th>'
-               . '<th style="border:1px solid #ddd;padding:12px;background:#f9f9f9;text-align:left">' . $head2 . '</th>'
-               . '<th style="border:1px solid #ddd;padding:12px;background:#f9f9f9;text-align:left">' . $head3 . '</th></tr></thead>';
+        $thead = '<thead><tr><th>' . $head1 . '</th>'
+               . '<th>' . $head2 . '</th>'
+               . '<th>' . $head3 . '</th></tr></thead>';
 
         $tbody = '<tbody>';
         foreach ( $rows as $r ) {
             $tbody .= '<tr>'
-                   . '<td style="border:1px solid #ddd;padding:12px">' . $r['feature'] . '</td>'
-                   . '<td style="border:1px solid #ddd;padding:12px">' . $r['val1'] . '</td>'
-                   . '<td style="border:1px solid #ddd;padding:12px">' . $r['val2'] . '</td>'
+                   . '<td>' . $r['feature'] . '</td>'
+                   . '<td>' . $r['val1'] . '</td>'
+                   . '<td>' . $r['val2'] . '</td>'
                    . '</tr>';
         }
         $tbody .= '</tbody>';
 
-        return '<div class="geo-comparison-table-wrapper"><table class="geo-comparison-table" style="width:100%;border-collapse:collapse;margin:20px 0">' . $thead . $tbody . '</table></div>';
+        return '<div class="geo-comparison-table-wrapper"><table class="geo-comparison-table">' . $thead . $tbody . '</table></div>';
     }
 
 }

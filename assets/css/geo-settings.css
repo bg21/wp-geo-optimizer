@@ -1,0 +1,407 @@
+/**
+ * GEO Optimizer - página de configurações.
+ * Visual sóbrio, no padrão do admin do WordPress, com a cor #131A26 como destaque.
+ * Tudo sob .geo-settings para não vazar para o resto do admin.
+ */
+
+.geo-settings {
+	--geo-accent: #131a26;
+	--geo-accent-dark: #2b3548;
+	--geo-border: #dcdcde;
+	--geo-text: #1d2327;
+	--geo-muted: #646970;
+	--geo-ok: #1a7f37;
+	max-width: 1100px;
+	color: var(--geo-text);
+}
+
+/* ---------- Cabeçalho ---------- */
+.geo-hero {
+	display: flex;
+	align-items: stretch;
+	justify-content: space-between;
+	gap: 32px;
+	margin: 0 0 20px;
+	padding: 28px 32px;
+	border-radius: 4px;
+	background: #131a26;
+	color: #fff;
+}
+
+.geo-hero__main {
+	flex: 1 1 auto;
+	min-width: 0;
+	align-self: center;
+}
+
+.geo-hero__eyebrow {
+	display: block;
+	margin: 0 0 8px;
+	color: #a3e66b;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.geo-hero h1 {
+	margin: 0 0 6px;
+	padding: 0;
+	color: #fff;
+	font-size: 28px;
+	font-weight: 600;
+	line-height: 1.15;
+}
+
+.geo-hero p {
+	max-width: 46ch;
+	margin: 0;
+	color: rgba(255, 255, 255, 0.7);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.geo-hero__stats {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	margin: 0;
+}
+
+.geo-hero__stats > div {
+	min-width: 112px;
+	padding: 4px 22px;
+	border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.geo-hero__stats dt {
+	margin: 0 0 6px;
+	color: rgba(255, 255, 255, 0.6);
+	font-size: 12px;
+}
+
+.geo-hero__stats dd {
+	margin: 0;
+	color: #fff;
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 1.1;
+}
+
+.geo-hero__stats dd.is-on {
+	color: #a3e66b;
+}
+
+.geo-hero__stats dd.is-off {
+	color: rgba(255, 255, 255, 0.45);
+	font-weight: 400;
+}
+
+.geo-credit {
+	margin: 4px 0 0;
+	color: var(--geo-muted);
+	font-size: 12px;
+	text-align: right;
+}
+
+.geo-credit a {
+	color: var(--geo-text);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.geo-credit a:hover {
+	color: var(--geo-accent);
+}
+
+/* ---------- Abas ---------- */
+.geo-settings .nav-tab-wrapper {
+	margin: 0;
+	padding: 0;
+	border-bottom: 1px solid var(--geo-border);
+}
+
+.geo-settings .nav-tab {
+	margin: 0 4px -1px 0;
+	padding: 9px 16px;
+	border: 1px solid transparent;
+	border-bottom: 0;
+	background: transparent;
+	color: var(--geo-muted);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.geo-settings .nav-tab:hover,
+.geo-settings .nav-tab:focus {
+	background: transparent;
+	color: var(--geo-accent);
+}
+
+.geo-settings .nav-tab-active,
+.geo-settings .nav-tab-active:hover,
+.geo-settings .nav-tab-active:focus {
+	border-color: var(--geo-accent);
+	background: var(--geo-accent);
+	color: #fff;
+	font-weight: 600;
+}
+
+/* ---------- Painéis ---------- */
+.geo-settings .tab-content {
+	display: none;
+	margin: 0 0 20px;
+	padding: 24px 28px;
+	border: 1px solid var(--geo-border);
+	border-top: 0;
+	background: #fff;
+}
+
+.geo-settings .tab-content.active {
+	display: block !important;
+}
+
+.geo-settings .tab-content > h2,
+.geo-settings .geo-section-title {
+	margin: 0 0 6px;
+	padding: 0;
+	font-size: 18px;
+	font-weight: 600;
+}
+
+.geo-settings .tab-content > h2 + p {
+	margin: 0 0 18px;
+	color: var(--geo-muted);
+}
+
+.geo-settings .notice {
+	margin: 0 0 18px;
+}
+
+/* ---------- Tabelas ---------- */
+.geo-settings .widefat {
+	box-shadow: none;
+}
+
+.geo-settings .widefat thead th {
+	padding: 10px 12px;
+	font-weight: 600;
+}
+
+.geo-settings .widefat td {
+	padding: 11px 12px;
+	vertical-align: middle;
+}
+
+.geo-settings .geo-features td:first-child {
+	width: 24%;
+}
+
+.geo-settings .geo-features td:nth-child(2) {
+	width: 14%;
+}
+
+.geo-settings .geo-features td:last-child {
+	color: var(--geo-muted);
+}
+
+/* ---------- Status ---------- */
+.geo-pill {
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.geo-pill.is-on {
+	color: var(--geo-ok);
+}
+
+.geo-pill.is-off {
+	color: var(--geo-muted);
+	font-weight: 400;
+}
+
+/* ---------- Formulários ---------- */
+.geo-settings .form-table > tbody > tr > th {
+	width: 220px;
+	padding: 18px 20px 18px 0;
+}
+
+.geo-settings .form-table > tbody > tr > td {
+	padding: 14px 0;
+}
+
+.geo-settings .form-table .form-table > tbody > tr > th,
+.geo-settings .form-table .form-table > tbody > tr > td {
+	padding: 6px 12px 6px 0;
+}
+
+.geo-settings input[type="text"]:focus,
+.geo-settings input[type="url"]:focus,
+.geo-settings input[type="email"]:focus,
+.geo-settings select:focus,
+.geo-settings textarea:focus {
+	border-color: var(--geo-accent);
+	box-shadow: 0 0 0 1px var(--geo-accent);
+	outline: 0;
+}
+
+.geo-settings input[type="checkbox"]:checked {
+	background: var(--geo-accent);
+	border-color: var(--geo-accent);
+}
+
+.geo-settings input[type="checkbox"]:checked::before {
+	filter: brightness(0) invert(1);
+}
+
+.geo-settings fieldset {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 8px 20px;
+}
+
+.geo-settings fieldset br {
+	display: none;
+}
+
+/* ---------- Botões ---------- */
+.geo-settings .button-primary {
+	border-color: #a3e66b;
+	background: #a3e66b;
+	color: #131a26;
+	font-weight: 600;
+	box-shadow: none;
+}
+
+.geo-settings .button-primary:hover,
+.geo-settings .button-primary:focus {
+	border-color: #8fd355;
+	background: #8fd355;
+	color: #131a26;
+}
+
+.geo-settings .button:not(.button-primary):hover,
+.geo-settings .button:not(.button-primary):focus {
+	border-color: var(--geo-accent);
+	color: var(--geo-accent);
+}
+
+/* ---------- Links internos ---------- */
+.geo-settings .geo-internal-link-row input {
+	margin: 0;
+}
+
+@media (max-width: 782px) {
+	.geo-hero {
+		flex-direction: column;
+		gap: 20px;
+		padding: 22px 20px;
+	}
+
+	.geo-hero__stats {
+		flex-wrap: wrap;
+		row-gap: 14px;
+	}
+
+	.geo-hero__stats > div:first-child {
+		border-left: 0;
+		padding-left: 0;
+	}
+
+	.geo-settings .tab-content {
+		padding: 16px;
+	}
+
+	.geo-settings .geo-internal-link-row {
+		flex-wrap: wrap;
+	}
+
+	.geo-settings .geo-internal-link-row input {
+		min-width: 0 !important;
+		flex: 1 1 100% !important;
+	}
+}
+
+.geo-settings .wp-header-end {
+	display: none;
+}
+
+.geo-settings .geo-intro {
+	margin: 0 0 18px;
+	padding: 0 0 0 12px;
+	border-left: 3px solid #a3e66b;
+	color: var(--geo-muted);
+	font-size: 14px;
+}
+
+/* ---------- Grupo de campos (rótulo acima do campo) ---------- */
+.geo-settings .geo-fields {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px 20px;
+	margin-top: 14px;
+}
+
+.geo-settings .geo-fields__group {
+	grid-column: 1 / -1;
+	margin: 8px 0 0;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--geo-border);
+	color: var(--geo-text);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.geo-settings .geo-fields__group:first-child {
+	margin-top: 0;
+}
+
+.geo-settings .geo-field {
+	display: block;
+	min-width: 0;
+}
+
+.geo-settings .geo-field--full {
+	grid-column: 1 / -1;
+}
+
+.geo-settings .geo-field > span {
+	display: block;
+	margin: 0 0 5px;
+	color: var(--geo-text);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.geo-settings .geo-field input,
+.geo-settings .geo-field textarea {
+	width: 100%;
+	margin: 0;
+}
+
+@media (max-width: 782px) {
+	.geo-settings .geo-fields {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* ---------- Dicas dos checkboxes ---------- */
+.geo-settings fieldset label {
+	display: block;
+}
+
+.geo-settings .geo-hint {
+	display: block;
+	margin: 2px 0 0 25px;
+	color: var(--geo-muted);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.geo-settings .geo-link-tab {
+	margin-left: 8px;
+	font-size: 12px;
+}

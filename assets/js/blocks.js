@@ -3,10 +3,129 @@
     const { RichText } = blockEditor;
     const { __ } = i18n;
 
+    // Versões antigas dos blocos (HTML com estilo embutido): mantêm válido o conteúdo já salvo.
+    const oldSaves = {
+        'summary': function(props) {
+                const { attributes: { summary } } = props;
+    
+                return el('div', { className: 'geo-summary-box', style: { border: '1px solid #eee', padding: '20px', borderRadius: '8px', background: '#fff', margin: '20px 0' } },
+                    el('strong', { className: 'geo-summary-title', style: { display: 'block', marginBottom: '10px' } }, 
+                        __('Resumo Executivo (TL;DR):', 'geo-optimizer')
+                    ),
+                    el(RichText.Content, {
+                        tagName: 'div',
+                        className: 'geo-summary-text',
+                        value: summary
+                    })
+                );
+            },
+        'citation': function(props) {
+                const { attributes: { citationText } } = props;
+    
+                return el('div', { className: 'geo-citation-box', 'data-geo-citation': citationText, style: { border: '1px solid #e2e8f0', padding: '15px', borderRadius: '6px', background: '#f8fafc', margin: '20px 0' } },
+                    el('small', { style: { display: 'block', textTransform: 'uppercase', color: '#64748b', fontWeight: 'bold', marginBottom: '5px' } }, 
+                        __('Cite este conteúdo:', 'geo-optimizer')
+                    ),
+                    el(RichText.Content, {
+                        tagName: 'p',
+                        className: 'geo-citation-text',
+                        style: { margin: 0, fontStyle: 'italic', color: '#1e293b' },
+                        value: citationText
+                    })
+                );
+            },
+        'sources': function(props) {
+                const { attributes: { sources } } = props;
+    
+                return el('div', { className: 'geo-sources-box', style: { borderTop: '2px solid #eee', marginTop: '30px', paddingTop: '15px' } },
+                    el('h4', null, __('Referências e Fontes Consultadas:', 'geo-optimizer')),
+                    el('ul', { className: 'geo-sources-list', style: { listStyle: 'square', marginLeft: '20px' } },
+                        sources.map((source, index) => el('li', { key: index, 'data-is-geo-source': 'true', 'data-source-url': source.url },
+                            el('a', { href: source.url, target: '_blank', rel: 'nofollow noopener' }, source.name)
+                        ))
+                    )
+                );
+            },
+        'comparison': function(props) {
+                const { attributes: { head1, head2, head3, rows } } = props;
+    
+                return el('div', { className: 'geo-comparison-table-wrapper' },
+                    el('table', { className: 'geo-comparison-table', style: { width: '100%', borderCollapse: 'collapse', margin: '20px 0' } },
+                        el('thead', null,
+                            el('tr', null,
+                                el('th', { style: { border: '1px solid #ddd', padding: '12px', background: '#f9f9f9', textAlign: 'left' } }, el(RichText.Content, { value: head1 })),
+                                el('th', { style: { border: '1px solid #ddd', padding: '12px', background: '#f9f9f9', textAlign: 'left' } }, el(RichText.Content, { value: head2 })),
+                                el('th', { style: { border: '1px solid #ddd', padding: '12px', background: '#f9f9f9', textAlign: 'left' } }, el(RichText.Content, { value: head3 }))
+                            )
+                        ),
+                        el('tbody', null,
+                            rows.map((row, index) => el('tr', { key: index },
+                                el('td', { style: { border: '1px solid #ddd', padding: '12px' } }, el(RichText.Content, { value: row.feature })),
+                                el('td', { style: { border: '1px solid #ddd', padding: '12px' } }, el(RichText.Content, { value: row.val1 })),
+                                el('td', { style: { border: '1px solid #ddd', padding: '12px' } }, el(RichText.Content, { value: row.val2 }))
+                            ))
+                        )
+                    )
+                );
+            },
+    };
+
+    // Versão 2 (classes de CSS, título fixo no HTML).
+    const fixedTitleSaves = {
+        'summary': function(props) {
+            const { attributes: { summary } } = props;
+            return el('div', { className: 'geo-summary-box' },
+                el('strong', { className: 'geo-summary-title' }, __('Resumo Executivo (TL;DR):', 'geo-optimizer')),
+                el(RichText.Content, { tagName: 'div', className: 'geo-summary-text', value: summary })
+            );
+        },
+        'citation': function(props) {
+            const { attributes: { citationText } } = props;
+            return el('div', { className: 'geo-citation-box', 'data-geo-citation': citationText },
+                el('small', { className: 'geo-citation-label' }, __('Cite este conteúdo:', 'geo-optimizer')),
+                el(RichText.Content, { tagName: 'p', className: 'geo-citation-text', value: citationText })
+            );
+        },
+        'sources': function(props) {
+            const { attributes: { sources } } = props;
+            return el('div', { className: 'geo-sources-box' },
+                el('h4', { className: 'geo-sources-title' }, __('Referências e Fontes Consultadas:', 'geo-optimizer')),
+                el('ul', { className: 'geo-sources-list' },
+                    sources.map((source, index) => el('li', { key: index, 'data-is-geo-source': 'true', 'data-source-url': source.url },
+                        el('a', { href: source.url, target: '_blank', rel: 'nofollow noopener' }, source.name)
+                    ))
+                )
+            );
+        },
+    };
+
+    // Títulos que os blocos antigos mostravam: viram o valor do campo "Título" ao migrar.
+    const legacyTitles = {
+        'summary': __('Resumo Executivo (TL;DR):', 'geo-optimizer'),
+        'citation': __('Cite este conteúdo:', 'geo-optimizer'),
+        'sources': __('Referências e Fontes Consultadas:', 'geo-optimizer'),
+    };
+
+    const register = function(name, settings) {
+        const key = name.replace('geo-optimizer/', '');
+        if (oldSaves[key]) {
+            const attrsSemTitulo = Object.assign({}, settings.attributes);
+            delete attrsSemTitulo.title;
+            const migrate = function(attrs) {
+                return Object.assign({}, attrs, { title: legacyTitles[key] || '' });
+            };
+            const versions = [ fixedTitleSaves[key], oldSaves[key] ].filter(Boolean);
+            settings.deprecated = versions.map(function(save) {
+                return { attributes: attrsSemTitulo, save: save, migrate: migrate };
+            });
+        }
+        return blocks.registerBlockType(name, settings);
+    };
+
     blocks.registerBlockType('geo-optimizer/ai-faq', {
         title: __('AI-Driven FAQ (FOME)', 'geo-optimizer'),
         icon: 'admin-comments',
-        category: 'text',
+        category: 'geo-optimizer',
         attributes: {
             question: {
                 type: 'string',
@@ -127,18 +246,22 @@
     });
 
     // --- BLOCO: GEO Summary (TL;DR) ---
-    blocks.registerBlockType('geo-optimizer/summary', {
+    register('geo-optimizer/summary', {
         title: __('GEO Summary (TL;DR)', 'geo-optimizer'),
         icon: 'excerpt-view',
-        category: 'text',
+        category: 'geo-optimizer',
         attributes: {
+            title: {
+                type: 'string',
+                default: '',
+            },
             summary: {
                 type: 'string',
                 default: '',
             },
         },
         edit: function(props) {
-            const { attributes: { summary }, setAttributes, className } = props;
+            const { attributes: { summary, title: blockTitle }, setAttributes, className } = props;
             const cleanSummary = summary ? summary.replace(/<[^>]*>?/gm, '') : '';
             const charCount = cleanSummary.length;
             const maxChars = 160;
@@ -170,6 +293,15 @@
                         )
                     ),
                     el(RichText, {
+                        tagName: 'p',
+                        className: 'geo-title-field',
+                        placeholder: __('Título (opcional). Ex.: Resumo', 'geo-optimizer'),
+                        value: blockTitle,
+                        allowedFormats: [],
+                        onChange: (val) => setAttributes({ title: val }),
+                        style: { fontWeight: 'bold', margin: '0 0 8px' }
+                    }),
+                    el(RichText, {
                         tagName: 'div',
                         placeholder: __('Escreva um resumo executivo de 2-3 frases (recomendado máx 160 caracteres)...', 'geo-optimizer'),
                         value: summary,
@@ -185,12 +317,14 @@
             );
         },
         save: function(props) {
-            const { attributes: { summary } } = props;
+            const { attributes: { summary, title } } = props;
 
-            return el('div', { className: 'geo-summary-box', style: { border: '1px solid #eee', padding: '20px', borderRadius: '8px', background: '#fff', margin: '20px 0' } },
-                el('strong', { className: 'geo-summary-title', style: { display: 'block', marginBottom: '10px' } }, 
-                    __('Resumo Executivo (TL;DR):', 'geo-optimizer')
-                ),
+            return el('div', { className: 'geo-summary-box' },
+                title && el(RichText.Content, {
+                    tagName: 'strong',
+                    className: 'geo-summary-title',
+                    value: title
+                }),
                 el(RichText.Content, {
                     tagName: 'div',
                     className: 'geo-summary-text',
@@ -201,18 +335,22 @@
     });
 
     // --- BLOCO: GEO Citation (Como Citar) ---
-    blocks.registerBlockType('geo-optimizer/citation', {
+    register('geo-optimizer/citation', {
         title: __('GEO Citation (Como Citar)', 'geo-optimizer'),
         icon: 'index-card',
-        category: 'text',
+        category: 'geo-optimizer',
         attributes: {
+            title: {
+                type: 'string',
+                default: '',
+            },
             citationText: {
                 type: 'string',
                 default: '',
             },
         },
         edit: function(props) {
-            const { attributes: { citationText }, setAttributes, className } = props;
+            const { attributes: { citationText, title: blockTitle }, setAttributes, className } = props;
 
             // Gera sugestão de citação se estiver vazio
             if (!citationText) {
@@ -228,6 +366,16 @@
                     el('strong', { style: { display: 'block', marginBottom: '10px' } }, '📝 ' + __('Formato de Citação Sugerido:', 'geo-optimizer')),
                     el(RichText, {
                         tagName: 'p',
+                        className: 'geo-title-field',
+                        placeholder: __('Título (opcional). Ex.: Como citar', 'geo-optimizer'),
+                        value: blockTitle,
+                        allowedFormats: [],
+                        onChange: (val) => setAttributes({ title: val }),
+                        style: { fontWeight: 'bold', margin: '0 0 8px' }
+                    }),
+
+                    el(RichText, {
+                        tagName: 'p',
                         value: citationText,
                         onChange: (val) => setAttributes({ citationText: val }),
                         style: { fontStyle: 'italic', fontSize: '13px' }
@@ -239,16 +387,17 @@
             );
         },
         save: function(props) {
-            const { attributes: { citationText } } = props;
+            const { attributes: { citationText, title } } = props;
 
-            return el('div', { className: 'geo-citation-box', 'data-geo-citation': citationText, style: { border: '1px solid #e2e8f0', padding: '15px', borderRadius: '6px', background: '#f8fafc', margin: '20px 0' } },
-                el('small', { style: { display: 'block', textTransform: 'uppercase', color: '#64748b', fontWeight: 'bold', marginBottom: '5px' } }, 
-                    __('Cite este conteúdo:', 'geo-optimizer')
-                ),
+            return el('div', { className: 'geo-citation-box', 'data-geo-citation': citationText },
+                title && el(RichText.Content, {
+                    tagName: 'small',
+                    className: 'geo-citation-label',
+                    value: title
+                }),
                 el(RichText.Content, {
                     tagName: 'p',
                     className: 'geo-citation-text',
-                    style: { margin: 0, fontStyle: 'italic', color: '#1e293b' },
                     value: citationText
                 })
             );
@@ -256,11 +405,15 @@
     });
 
     // --- BLOCO: GEO Sources (Fontes de Autoridade) ---
-    blocks.registerBlockType('geo-optimizer/sources', {
+    register('geo-optimizer/sources', {
         title: __('Fontes de Autoridade', 'geo-optimizer'),
         icon: 'library',
-        category: 'text',
+        category: 'geo-optimizer',
         attributes: {
+            title: {
+                type: 'string',
+                default: '',
+            },
             sources: {
                 type: 'array',
                 default: [
@@ -269,7 +422,7 @@
             },
         },
         edit: function(props) {
-            const { attributes: { sources }, setAttributes, className } = props;
+            const { attributes: { sources, title: blockTitle }, setAttributes, className } = props;
 
             const updateSource = (index, key, value) => {
                 const newSources = [...sources];
@@ -284,6 +437,16 @@
             return el('div', { className: className + ' geo-sources-editor' },
                 el('div', { style: { border: '1px solid #0073aa', padding: '15px', borderRadius: '5px' } },
                     el('strong', null, __('📚 Fontes e Referências (E-E-A-T):', 'geo-optimizer')),
+                    el(RichText, {
+                        tagName: 'p',
+                        className: 'geo-title-field',
+                        placeholder: __('Título (opcional). Ex.: Fontes', 'geo-optimizer'),
+                        value: blockTitle,
+                        allowedFormats: [],
+                        onChange: (val) => setAttributes({ title: val }),
+                        style: { fontWeight: 'bold', margin: '0 0 8px' }
+                    }),
+
                     sources.map((source, index) => el('div', { key: index, style: { marginTop: '10px', display: 'flex', gap: '10px' } },
                         el('input', { 
                             placeholder: __('Nome da Fonte', 'geo-optimizer'),
@@ -307,11 +470,15 @@
             );
         },
         save: function(props) {
-            const { attributes: { sources } } = props;
+            const { attributes: { sources, title } } = props;
 
-            return el('div', { className: 'geo-sources-box', style: { borderTop: '2px solid #eee', marginTop: '30px', paddingTop: '15px' } },
-                el('h4', null, __('Referências e Fontes Consultadas:', 'geo-optimizer')),
-                el('ul', { className: 'geo-sources-list', style: { listStyle: 'square', marginLeft: '20px' } },
+            return el('div', { className: 'geo-sources-box' },
+                title && el(RichText.Content, {
+                    tagName: 'h4',
+                    className: 'geo-sources-title',
+                    value: title
+                }),
+                el('ul', { className: 'geo-sources-list' },
                     sources.map((source, index) => el('li', { key: index, 'data-is-geo-source': 'true', 'data-source-url': source.url },
                         el('a', { href: source.url, target: '_blank', rel: 'nofollow noopener' }, source.name)
                     ))
@@ -321,10 +488,10 @@
     });
 
     // --- BLOCO: GEO Comparison Table ---
-    blocks.registerBlockType('geo-optimizer/comparison', {
+    register('geo-optimizer/comparison', {
         title: __('GEO Comparison Table', 'geo-optimizer'),
         icon: 'editor-table',
-        category: 'text',
+        category: 'geo-optimizer',
         attributes: {
             head1: { type: 'string', default: __('Recurso', 'geo-optimizer') },
             head2: { type: 'string', default: __('Produto A', 'geo-optimizer') },
@@ -390,19 +557,19 @@
             const { attributes: { head1, head2, head3, rows } } = props;
 
             return el('div', { className: 'geo-comparison-table-wrapper' },
-                el('table', { className: 'geo-comparison-table', style: { width: '100%', borderCollapse: 'collapse', margin: '20px 0' } },
+                el('table', { className: 'geo-comparison-table' },
                     el('thead', null,
                         el('tr', null,
-                            el('th', { style: { border: '1px solid #ddd', padding: '12px', background: '#f9f9f9', textAlign: 'left' } }, el(RichText.Content, { value: head1 })),
-                            el('th', { style: { border: '1px solid #ddd', padding: '12px', background: '#f9f9f9', textAlign: 'left' } }, el(RichText.Content, { value: head2 })),
-                            el('th', { style: { border: '1px solid #ddd', padding: '12px', background: '#f9f9f9', textAlign: 'left' } }, el(RichText.Content, { value: head3 }))
+                            el('th', null, el(RichText.Content, { value: head1 })),
+                            el('th', null, el(RichText.Content, { value: head2 })),
+                            el('th', null, el(RichText.Content, { value: head3 }))
                         )
                     ),
                     el('tbody', null,
                         rows.map((row, index) => el('tr', { key: index },
-                            el('td', { style: { border: '1px solid #ddd', padding: '12px' } }, el(RichText.Content, { value: row.feature })),
-                            el('td', { style: { border: '1px solid #ddd', padding: '12px' } }, el(RichText.Content, { value: row.val1 })),
-                            el('td', { style: { border: '1px solid #ddd', padding: '12px' } }, el(RichText.Content, { value: row.val2 }))
+                            el('td', null, el(RichText.Content, { value: row.feature })),
+                            el('td', null, el(RichText.Content, { value: row.val1 })),
+                            el('td', null, el(RichText.Content, { value: row.val2 }))
                         ))
                     )
                 )

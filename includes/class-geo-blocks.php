@@ -11,6 +11,36 @@ class GEO_Blocks {
 
     public function __construct() {
         add_action( 'init', array( $this, 'register_blocks' ) );
+        add_filter( 'block_categories_all', array( $this, 'add_category' ) );
+        add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_quick_insert' ) );
+    }
+
+    /**
+     * Categoria própria no inseridor: os blocos GEO aparecem agrupados, sem precisar pesquisar.
+     */
+    public function add_category( $categories ) {
+        array_unshift( $categories, array(
+            'slug'  => 'geo-optimizer',
+            'title' => __( 'GEO Optimizer', 'geo-optimizer' ),
+            'icon'  => 'chart-area',
+        ) );
+        return $categories;
+    }
+
+    /**
+     * Ícone na barra do editor com atalhos para inserir blocos e shortcodes GEO.
+     */
+    public function enqueue_quick_insert() {
+        $plugin_dir = plugin_dir_path( dirname( __FILE__ ) );
+        $plugin_url = plugin_dir_url( dirname( __FILE__ ) );
+
+        wp_enqueue_script(
+            'geo-optimizer-quick-insert',
+            $plugin_url . 'assets/js/quick-insert.js',
+            array( 'wp-plugins', 'wp-element', 'wp-components', 'wp-data', 'wp-blocks', 'wp-i18n', 'wp-editor', 'wp-edit-post', 'geo-optimizer-blocks' ),
+            filemtime( $plugin_dir . 'assets/js/quick-insert.js' ),
+            true
+        );
     }
 
     /**
