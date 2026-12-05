@@ -20,7 +20,8 @@
 	display: flex;
 	align-items: stretch;
 	justify-content: space-between;
-	gap: 32px;
+	flex-wrap: wrap;
+	gap: 20px 32px;
 	margin: 0 0 20px;
 	padding: 28px 32px;
 	border-radius: 4px;
@@ -29,7 +30,7 @@
 }
 
 .geo-hero__main {
-	flex: 1 1 auto;
+	flex: 1 1 320px;
 	min-width: 0;
 	align-self: center;
 }
@@ -404,4 +405,113 @@
 .geo-settings .geo-link-tab {
 	margin-left: 8px;
 	font-size: 12px;
+}
+
+/* ---------- Painel Pontuações GEO ---------- */
+.geo-scores {
+	margin: 0;
+}
+
+.geo-scores__filters {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 14px 20px;
+	margin: 14px 0 18px;
+}
+
+.geo-scores__filters label span {
+	display: block;
+	margin: 0 0 5px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.geo-scores__filters select {
+	width: 100%;
+	max-width: none;
+}
+
+.geo-scores__message {
+	margin: 0 0 14px;
+	color: var(--geo-muted);
+	font-size: 14px;
+}
+
+.geo-scores__body {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 32px;
+}
+
+.geo-scores__list {
+	flex: 1 1 auto;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.geo-scores__list li {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	padding: 12px 0;
+	border-bottom: 1px solid #f0f1f3;
+}
+
+.geo-scores__list li:last-child {
+	border-bottom: 0;
+}
+
+.geo-scores__dot {
+	flex: 0 0 auto;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+}
+
+.geo-scores__label {
+	font-weight: 600;
+}
+
+.geo-scores__count {
+	min-width: 28px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: #f0f1f3;
+	font-size: 12px;
+	text-align: center;
+}
+
+.geo-scores__list .button {
+	margin-left: auto;
+}
+
+.geo-scores__ring {
+	flex: 0 0 auto;
+	width: 170px;
+	height: 170px;
+	border-radius: 50%;
+	-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 16px), #000 calc(100% - 15px));
+	mask: radial-gradient(farthest-side, transparent calc(100% - 16px), #000 calc(100% - 15px));
+}
+
+.geo-scores__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	margin: 18px 0 0;
+}
+
+@media (max-width: 782px) {
+	.geo-scores__body {
+		flex-direction: column-reverse;
+		align-items: stretch;
+	}
+
+	.geo-scores__ring {
+		align-self: center;
+	}
 }

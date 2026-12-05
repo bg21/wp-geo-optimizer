@@ -99,11 +99,25 @@ A página **GEO Optimizer** tem estas abas:
 | Aba | O que tem |
 |---|---|
 | **Status** | Lista das funcionalidades ativas. O cabeçalho mostra schemas ativos, robôs bloqueados e o estado do IndexNow e do IA Analytics. |
+| **Pontuações GEO** | Quantos conteúdos estão em cada faixa do GEO Score (veja abaixo). |
 | **IA Analytics** | Acessos recentes de robôs de IA. Aparece depois de ativar o AI Bot Analytics. |
 | **Controle de Robôs** | Ativar o AI Bot Analytics e permitir ou bloquear cada robô de IA. |
 | **IndexNow** | Ativar o envio, ver o arquivo da chave, gerar nova chave, teste e registro de envios. |
 | **Site & Schema** | Componentes JSON-LD, dados da organização, negócio local, serviços, área atendida, Speakable e links internos do FAQ. |
 | **Documentação** | Descrição do plugin e botão para baixar a documentação. |
+
+### Pontuações GEO
+
+Na aba **Status**, o painel mostra quantos conteúdos estão em cada faixa do GEO Score, com gráfico em anel. Filtre por tipo de conteúdo e categoria.
+
+| Faixa | Nota |
+|---|---|
+| Bom | 70 a 100 |
+| OK | 40 a 69 |
+| Precisa melhorar | abaixo de 40 |
+| Não analisado | ainda sem nota |
+
+O botão **Ver** abre a lista de conteúdos daquela faixa. A nota é gravada quando o conteúdo é salvo. Para conteúdos antigos, **Analisar agora** calcula a nota dos que ainda não têm (valor aproximado, pois o analisador do editor considera também a leitura do texto).
 
 ---
 

@@ -470,6 +470,7 @@ class GEO_Optimizer {
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-content-checklist.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-indexnow.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-metaboxes.php';
+        require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-scores.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-blocks.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-expert-profile.php';
         require_once GEO_OPTIMIZER_PATH . 'includes/class-geo-llms-txt.php';
@@ -486,6 +487,7 @@ class GEO_Optimizer {
     private function init_components() {
         new GEO_Schema();
         new GEO_Metaboxes();
+        new GEO_Scores();
         if ( is_admin() ) {
             new GEO_Content_Checklist();
         }
@@ -680,6 +682,7 @@ Allow: /
                 
                 <div class="nav-tab-wrapper">
                     <a href="#tab-status" class="nav-tab nav-tab-active"><?php esc_html_e( 'Status', 'geo-optimizer' ); ?></a>
+                    <a href="#tab-pontuacoes" class="nav-tab"><?php esc_html_e( 'Pontuações GEO', 'geo-optimizer' ); ?></a>
                     <?php if ( '1' === $enable_analytics ) : ?>
                         <a href="#tab-analytics" class="nav-tab"><?php esc_html_e( 'IA Analytics', 'geo-optimizer' ); ?></a>
                     <?php endif; ?>
@@ -776,6 +779,10 @@ Allow: /
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <div id="tab-pontuacoes" class="tab-content" style="display:none;">
+                    <?php GEO_Scores::render(); ?>
                 </div>
 
                 <?php if ( '1' === $enable_analytics ) : ?>

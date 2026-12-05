@@ -584,13 +584,13 @@ class GEO_Metaboxes {
         }
 
         // --- NOVO: Calcular e Salvar Score GEO Oficial ---
-        $this->update_official_geo_score( $post_id );
+        self::update_official_geo_score( $post_id );
     }
 
     /**
      * Calcula e salva o score oficial no banco de dados
      */
-    private function update_official_geo_score( $post_id ) {
+    public static function update_official_geo_score( $post_id ) {
         $score = 0;
         $content = get_post_field( 'post_content', $post_id );
         
